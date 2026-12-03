@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Maroon vs White</title>
+    <link rel = "stylesheet"href="style.css">
+</head>
+<body>
+    <header>
+</header>
+
+<main>
+    <div class="button-container">
+    <button onclick="loginWithGoogle();" class="corner-button">Log In</button>
+</div>
+  <section id="hero">
+   <div class="score-dropdown">
+    <button id="dropdownButton" class="dropdown-button" type="button" aria-expanded="false">
+        Total Score <span>⌄</span>
+    </button>
+
+    <div id="dropdownMenu" class="dropdown-menu" hidden>
+        <button type="button" data-score="total">Total Score</button>
+        <button type="button" data-score="grade">Score by Grade</button>
+        <button type="button" data-score="fieldDay">Field Day Score</button> 
+        <button type="button" data-score="upperSchool">Upper School Score</button>
+    </div>
+</div>
+</div>
+
+
+<div class="scoreboard">
+    <div class="team">
+        <span class="score maroon-score" id="maroon-score"></span>
+        <span class="team-name">MAROON</span>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="team">
+        <span class="score white-score" id="white-score"></span>
+        <span class="team-name">WHITE</span>
+    </div>
+</div>
+    </div>
+
+    <p class="hero-title">Maroon vs. White</p>
+</section>
+
+<div class="slider" id="gradeSlider" hidden>
+  <div class="points">
+    <span>K</span><span>1</span><span>2</span><span>3</span>
+    <span>4</span><span>5</span><span>6</span><span>7</span>
+    <span>8</span><span>9</span><span>10</span><span>11</span>
+    <span>12</span>
+  </div>
+
+  <input
+    type="range"
+    id="slider"
+    min="0"
+    max="12"
+    step="1"
+    value="0"
+  >
+</div>
+</main>
+    <script type="module" src="script.js"></script>
+    <script type="module">
+    import {loginWithGoogle} from './script.js';
+    window.loginWithGoogle = loginWithGoogle;
+  </script>
+</body>
+</html>

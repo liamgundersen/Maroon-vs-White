@@ -1,0 +1,702 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js";
+
+import {
+    getFirestore,
+    collection,
+    addDoc,
+    getDocs,
+    writeBatch
+} from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
+// Import needed Firebase Auth functions
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyDFEWpNMbfX3NLZGEA96uIW6w5NQeYQCSQ",
+    authDomain: "maroon-and-white-c6e17.firebaseapp.com",
+    projectId: "maroon-and-white-c6e17",
+    storageBucket: "maroon-and-white-c6e17.firebasestorage.app",
+    messagingSenderId: "370110335257",
+    appId: "1:370110335257:web:9c759f8de904e547061d88",
+    measurementId: "G-8DYK8NDFRZ"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+
+// Save both teams' scores in the games collection with the event name, grade, and category.
+// Use Field for Field Day scores and Upper for Upper School scores.
+export const addFieldScore = async function(white, maroon, event, grade) {
+    const docRef = await addDoc(collection(db, "games"), {
+        white: white,
+        maroon: maroon,
+        category: "Field",
+        event: event,
+        grade: grade
+    });
+
+    const querySnapshot = await getDocs(collection(db, "games"));
+};
+
+export const addUpperScore = async function(white, maroon, event, grade) {
+    const docRef = await addDoc(collection(db, "games"), {
+        white: white,
+        maroon: maroon,
+        category: "Upper",
+        event: event,
+        grade: grade
+    });
+
+    const querySnapshot = await getDocs(collection(db, "games"));
+};
+
+
+// Save the event name in FieldEvents or UpperEvents, then reload the event dropdowns.
+export const addFieldEvent = async function(event) {
+    const docRef = await addDoc(collection(db, "FieldEvents"), {
+        event: event
+    });
+
+    await loadEvents();
+};
+
+
+export const addUpperEvent = async function(event) {
+    const docRef = await addDoc(collection(db, "UpperEvents"), {
+        event: event
+    });
+
+    await loadEvents();
+};
+
+// Read the Field Day or Upper School event collection and return its saved event records.
+export const getUpperEvents = async function() {
+    const querySnapshot = await getDocs(
+        collection(db, "UpperEvents")
+    );
+
+    return querySnapshot;
+};
+
+export const getFieldEvents = async function() {
+    const querySnapshot = await getDocs(
+        collection(db, "FieldEvents")
+    );
+
+    return querySnapshot;
+};
+
+// Read the saved games and add up the points for one team in the requested grade.
+export const getMaroonGradeScore = async function(grade) {
+    const querySnapshot = await getDocs(
+        collection(db, "games")
+    );
+
+    let m = 0;
+
+    querySnapshot.forEach((item) => {
+        if (item.data().grade == grade) {
+            m += Number(item.data().maroon);
+        }
+    });
+
+    return m;
+};
+
+export const getWhiteGradeScore = async function(grade) {
+    const querySnapshot = await getDocs(
+        collection(db, "games")
+    );
+
+    let w = 0;
+
+    querySnapshot.forEach((item) => {
+        if (item.data().grade == grade) {
+            w += Number(item.data().white);
+        }
+    });
+
+    return w;
+};
+
+
+// Read the saved games and add up all the points for one team across every grade and category.
+export const getMaroonTotalScore = async function() {
+    const querySnapshot = await getDocs(
+        collection(db, "games")
+    );
+
+    let m = 0;
+
+    querySnapshot.forEach((item) => {
+        m += Number(item.data().maroon);
+    });
+
+    return m;
+};
+
+export const getWhiteTotalScore = async function() {
+    const querySnapshot = await getDocs(
+        collection(db, "games")
+    );
+
+    let w = 0;
+
+    querySnapshot.forEach((item) => {
+        w += Number(item.data().white);
+    });
+
+    return w;
+};
+
+export const getWhiteFieldDayScore = async function() {
+    const querySnapshot = await getDocs(
+        collection(db, "games")
+    );
+
+    let w = 0;
+
+    querySnapshot.forEach((item) => {
+        if (item.data().category == "Field") {
+            w += Number(item.data().white);
+        }
+    });
+
+    return w;
+};
+
+export const getMaroonFieldDayScore = async function() {
+    const querySnapshot = await getDocs(
+        collection(db, "games")
+    );
+
+    let m = 0;
+
+    querySnapshot.forEach((item) => {
+        if (item.data().category == "Field") {
+            m += Number(item.data().maroon);
+        }
+    });
+
+    return m;
+};
+
+export const getUpperWhiteScore = async function() {
+const querySnapshot = await getDocs(collection(db, "games"));
+var w=0;
+
+  querySnapshot.forEach((item) => {
+if(item.data().category=="Upper"){
+w+=Number(item.data().white);
+}
+  });
+  return w;
+}
+
+export const getUpperMaroonScore = async function() {
+const querySnapshot = await getDocs(collection(db, "games"));
+
+var m=0;
+
+  querySnapshot.forEach((item) => {
+if(item.data().category=="Upper"){
+m+=Number(item.data().maroon);
+}
+  });
+  return m;
+}
+
+
+// Add up the points for one team, using only games in the Field or Upper category.
+// Find the game with the matching Firestore document ID and return its scores as text, White first and Maroon second.
+export const getIDScore = async function(id) {
+    const querySnapshot = await getDocs(
+        collection(db, "games")
+    );
+
+    let w = 0;
+    let m = 0;
+
+    querySnapshot.forEach((item) => {
+        if (item.id == id) {
+            w += Number(item.data().white);
+            m += Number(item.data().maroon);
+        }
+    });
+
+    return w + ", " + m;
+};
+
+// Add up each team's points from games with the matching event name and return both totals as text, White first and Maroon second.
+export const getEventScore = async function(event) {
+    const querySnapshot = await getDocs(
+        collection(db, "games")
+    );
+
+    let w = 0;
+    let m = 0;
+
+    querySnapshot.forEach((item) => {
+        if (item.data().event == event) {
+            w += Number(item.data().white);
+            m += Number(item.data().maroon);
+        }
+    });
+
+    return w + ", " + m;
+};
+
+
+// Delete every game document from Firestore in batches of up to 500.
+export const clearScores = async function() {
+    const snapshot = await getDocs(
+        collection(db, "games")
+    );
+
+    for (let i = 0; i < snapshot.docs.length; i += 500) {
+        const batch = writeBatch(db);
+
+        snapshot.docs.slice(i, i + 500).forEach((game) => {
+            batch.delete(game.ref);
+        });
+
+        await batch.commit();
+    }
+};
+
+const loadEvents = async function() {
+    const fieldSnapshot = await getFieldEvents();
+    const upperSnapshot = await getUpperEvents();
+
+    const fieldDropdown = document.getElementById(
+        "event1DropdownMenu"
+    );
+
+    const upperDropdown = document.getElementById(
+        "event2DropdownMenu"
+    );
+
+    if (fieldDropdown) {
+        fieldDropdown.innerHTML = "";
+
+        fieldSnapshot.forEach((item) => {
+            const option = document.createElement("button");
+            option.type = "button";
+            option.textContent = item.data().event;
+            fieldDropdown.appendChild(option);
+        });
+    }
+
+    if (upperDropdown) {
+        upperDropdown.innerHTML = "";
+
+        upperSnapshot.forEach((item) => {
+            const option = document.createElement("button");
+            option.type = "button";
+            option.textContent = item.data().event;
+            upperDropdown.appendChild(option);
+        });
+    }
+};
+
+window.addUpperScore = addUpperScore;
+window.addFieldScore = addFieldScore;
+window.addFieldEvent = addFieldEvent;
+window.addUpperEvent = addUpperEvent;
+
+const scores = {
+    total: { maroon: await getMaroonTotalScore(), white: await getWhiteTotalScore() },
+    fieldDay: { maroon: await getMaroonFieldDayScore(), white: await getWhiteFieldDayScore() },
+    upperSchool: { maroon: await getUpperMaroonScore(), white: await getUpperWhiteScore() },
+    K: { maroon: await getMaroonGradeScore("K ⌄"), white: await getWhiteGradeScore("K ⌄") },
+    1: { maroon: await getMaroonGradeScore("1 ⌄"), white: await getWhiteGradeScore("1 ⌄") },
+    2: { maroon: await getMaroonGradeScore("2 ⌄"), white: await getWhiteGradeScore("2 ⌄") },
+    3: { maroon: await getMaroonGradeScore("3 ⌄"), white: await getWhiteGradeScore("3 ⌄") },
+    4: { maroon: await getMaroonGradeScore("4 ⌄"), white: await getWhiteGradeScore("4 ⌄") },
+    5: { maroon: await getMaroonGradeScore("5 ⌄"), white: await getWhiteGradeScore("5 ⌄") },
+    6: { maroon: await getMaroonGradeScore("6 ⌄"), white: await getWhiteGradeScore("6 ⌄") },
+    7: { maroon: await getMaroonGradeScore("7 ⌄"), white: await getWhiteGradeScore("7 ⌄") },
+    8: { maroon: await getMaroonGradeScore("8 ⌄"), white: await getWhiteGradeScore("8 ⌄") },
+    9: { maroon: await getMaroonGradeScore("9 ⌄"), white: await getWhiteGradeScore("9 ⌄") },
+    10: { maroon: await getMaroonGradeScore("10 ⌄"), white: await getWhiteGradeScore("10 ⌄") },
+    11: { maroon: await getMaroonGradeScore("11 ⌄"), white: await getWhiteGradeScore("11 ⌄") },
+    12: { maroon: await getMaroonGradeScore("12 ⌄"), white: await getWhiteGradeScore("12 ⌄") }
+};
+
+const maroonScoreDisplay =
+    document.getElementById("maroon-score");
+
+const whiteScoreDisplay =
+    document.getElementById("white-score");
+
+const dropdownButton =
+    document.getElementById("dropdownButton");
+
+const dropdownMenu =
+    document.getElementById("dropdownMenu");
+
+const slider =
+    document.getElementById("slider");
+
+const gradeSlider =
+    document.getElementById("gradeSlider");
+
+let selectedScore = "total";
+
+// Reload the Field Day and Upper School dropdowns with their saved event names.
+// Update the Maroon and White score displays with the numbers passed in.
+function displayScores(numbers) {
+    maroonScoreDisplay.textContent = numbers.maroon;
+    whiteScoreDisplay.textContent = numbers.white;
+}
+
+function updateGradeScores() {
+    const grade = slider.value === "0"
+        ? "K"
+        : slider.value;
+
+    displayScores(scores[grade]);
+}
+
+if (
+    dropdownButton &&
+    dropdownMenu &&
+    maroonScoreDisplay &&
+    whiteScoreDisplay &&
+    slider &&
+    gradeSlider
+) {
+    dropdownButton.addEventListener("click", () => {
+        dropdownMenu.hidden = !dropdownMenu.hidden;
+
+        dropdownButton.setAttribute(
+            "aria-expanded",
+            String(!dropdownMenu.hidden)
+        );
+    });
+
+    dropdownMenu
+        .querySelectorAll("button")
+        .forEach((option) => {
+            option.addEventListener("click", () => {
+                selectedScore = option.dataset.score;
+
+                dropdownMenu.hidden = true;
+
+                dropdownButton.setAttribute(
+                    "aria-expanded",
+                    "false"
+                );
+
+                dropdownButton.innerHTML =
+                    `${option.textContent.trim()} <span>⌄</span>`;
+
+                gradeSlider.hidden =
+                    selectedScore !== "grade";
+
+                if (selectedScore === "grade") {
+                    updateGradeScores();
+                } else {
+                    displayScores(scores[selectedScore]);
+                }
+            });
+        });
+
+    slider.addEventListener("input", () => {
+        if (selectedScore === "grade") {
+            updateGradeScores();
+        }
+    });
+
+    document.addEventListener("click", (event) => {
+        if (
+            !dropdownButton.contains(event.target) &&
+            !dropdownMenu.contains(event.target)
+        ) {
+            dropdownMenu.hidden = true;
+
+            dropdownButton.setAttribute(
+                "aria-expanded",
+                "false"
+            );
+        }
+    });
+
+    gradeSlider.hidden = true;
+    displayScores(scores.total);
+}
+
+const editOptionsButton =
+    document.querySelector(".edit-options-button");
+
+const editOptionsInput =
+    document.getElementById("editOptionsInput");
+
+const submitEventField =
+    document.getElementById("submitEventField");
+
+const grade1DropdownButton =
+    document.getElementById("grade1DropdownButton");
+
+const grade1DropdownMenu =
+    document.getElementById("grade1DropdownMenu");
+
+let selected1Grade = null;
+
+if (grade1DropdownButton && grade1DropdownMenu) {
+    grade1DropdownButton.addEventListener("click", () => {
+        grade1DropdownMenu.hidden =
+            !grade1DropdownMenu.hidden;
+
+        grade1DropdownButton.setAttribute(
+            "aria-expanded",
+            String(!grade1DropdownMenu.hidden)
+        );
+    });
+
+    grade1DropdownMenu
+        .querySelectorAll("button")
+        .forEach((option) => {
+            option.addEventListener("click", () => {
+                selected1Grade =
+                    option.textContent.trim();
+
+                grade1DropdownButton.innerHTML =
+                    `${option.textContent.trim()} <span>⌄</span>`;
+
+                grade1DropdownMenu.hidden = true;
+
+                grade1DropdownButton.setAttribute(
+                    "aria-expanded",
+                    "false"
+                );
+            });
+        });
+
+    document.addEventListener("click", (event) => {
+        if (
+            !grade1DropdownButton.contains(event.target) &&
+            !grade1DropdownMenu.contains(event.target)
+        ) {
+            grade1DropdownMenu.hidden = true;
+
+            grade1DropdownButton.setAttribute(
+                "aria-expanded",
+                "false"
+            );
+        }
+    });
+}
+
+const grade2DropdownButton =
+    document.getElementById("grade2DropdownButton");
+
+const grade2DropdownMenu =
+    document.getElementById("grade2DropdownMenu");
+
+let selected2Grade = null;
+
+if (grade2DropdownButton && grade2DropdownMenu) {
+    grade2DropdownButton.addEventListener("click", () => {
+        grade2DropdownMenu.hidden =
+            !grade2DropdownMenu.hidden;
+
+        grade2DropdownButton.setAttribute(
+            "aria-expanded",
+            String(!grade2DropdownMenu.hidden)
+        );
+    });
+
+    grade2DropdownMenu
+        .querySelectorAll("button")
+        .forEach((option) => {
+            option.addEventListener("click", () => {
+                selected2Grade =
+                    option.textContent.trim();
+
+                grade2DropdownButton.innerHTML =
+                    `${option.textContent.trim()} <span>⌄</span>`;
+
+                grade2DropdownMenu.hidden = true;
+
+                grade2DropdownButton.setAttribute(
+                    "aria-expanded",
+                    "false"
+                );
+            });
+        });
+
+    document.addEventListener("click", (event) => {
+        if (
+            !grade2DropdownButton.contains(event.target) &&
+            !grade2DropdownMenu.contains(event.target)
+        ) {
+            grade2DropdownMenu.hidden = true;
+
+            grade2DropdownButton.setAttribute(
+                "aria-expanded",
+                "false"
+            );
+        }
+    });
+}
+
+const event1DropdownButton =
+    document.getElementById("event1DropdownButton");
+
+const event1DropdownMenu =
+    document.getElementById("event1DropdownMenu");
+
+let selected1Event = null;
+
+if (event1DropdownButton && event1DropdownMenu) {
+    event1DropdownButton.addEventListener("click", () => {
+        event1DropdownMenu.hidden =
+            !event1DropdownMenu.hidden;
+
+        event1DropdownButton.setAttribute(
+            "aria-expanded",
+            String(!event1DropdownMenu.hidden)
+        );
+    });
+
+    event1DropdownMenu.addEventListener("click", (event) => {
+        const option = event.target.closest("button");
+
+        if (!option) {
+            return;
+        }
+
+        selected1Event = option.textContent.trim();
+
+        event1DropdownButton.innerHTML =
+            `${selected1Event} <span>⌄</span>`;
+
+        event1DropdownMenu.hidden = true;
+
+        event1DropdownButton.setAttribute(
+            "aria-expanded",
+            "false"
+        );
+    });
+
+    document.addEventListener("click", (event) => {
+        if (
+            !event1DropdownButton.contains(event.target) &&
+            !event1DropdownMenu.contains(event.target)
+        ) {
+            event1DropdownMenu.hidden = true;
+
+            event1DropdownButton.setAttribute(
+                "aria-expanded",
+                "false"
+            );
+        }
+    });
+}
+
+const event2DropdownButton =
+    document.getElementById("event2DropdownButton");
+
+const event2DropdownMenu =
+    document.getElementById("event2DropdownMenu");
+
+let selected2Event = null;
+
+if (event2DropdownButton && event2DropdownMenu) {
+    event2DropdownButton.addEventListener("click", () => {
+        event2DropdownMenu.hidden =
+            !event2DropdownMenu.hidden;
+
+        event2DropdownButton.setAttribute(
+            "aria-expanded",
+            String(!event2DropdownMenu.hidden)
+        );
+    });
+
+    event2DropdownMenu.addEventListener("click", (event) => {
+        const option = event.target.closest("button");
+
+        if (!option) {
+            return;
+        }
+
+        selected2Event = option.textContent.trim();
+
+        event2DropdownButton.innerHTML =
+            `${selected2Event} <span>⌄</span>`;
+
+        event2DropdownMenu.hidden = true;
+
+        event2DropdownButton.setAttribute(
+            "aria-expanded",
+            "false"
+        );
+    });
+
+    document.addEventListener("click", (event) => {
+        if (
+            !event2DropdownButton.contains(event.target) &&
+            !event2DropdownMenu.contains(event.target)
+        ) {
+            event2DropdownMenu.hidden = true;
+
+            event2DropdownButton.setAttribute(
+                "aria-expanded",
+                "false"
+            );
+        }
+    });
+}
+
+// loadEvents();
+
+
+
+
+// Function: Initiates Google Sign-In
+export const loginWithGoogle = () => {
+  const provider = new GoogleAuthProvider();
+  signInWithPopup(auth, provider)
+    .then((result) => {
+      const user = result.user;
+        if(!user.email.includes("vgbrowne")){
+            logout();
+        }
+        window.location.href='logIn.html'
+      console.log("Signed in as:", user.displayName);
+    //   document.getElementById("userInfo").innerText = `Logged in as: ${user.email} with uid ${user.uid}`;
+
+    })
+    .catch((error) => {
+    window.location.href='index.html'
+      console.error("Login failed:", error);
+    });
+};
+
+// Function: Handles sign out
+export const logout = () => {
+  signOut(auth).then(() => {
+    console.log("User signed out.");
+    alert("not logged in");
+    window.location.href='index.html'
+    // document.getElementById("userInfo").innerText = "Not signed in";
+  });
+};
+
+// Function: Checks if user is already logged in
+export const checkLogin = async () => {
+  await onAuthStateChanged(auth, (user) => {
+    if (user) {
+      console.log("User is signed in:", user.displayName);
+    //   document.getElementById("userInfo").innerText = `Logged in as: ${user.email}`;
+     
+    } else {
+    //   document.getElementById("userInfo").innerText = "Not signed in";
+    window.location.href='index.html'
+      return;
+    }
+  });
+  
+};

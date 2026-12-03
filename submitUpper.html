@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Maroon vs White</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <header></header>
+
+    <main>
+
+        <section id="hero">
+            <div class="title">
+                <p class="hero-title">Upper School: Enter Scores</p>
+            </div>
+            <p class="hero-title">Select Grade</p>
+            <div class="score-dropdown">
+    <button id="grade2DropdownButton" class="dropdown-button"
+            type="button" aria-expanded="false">
+        Select Grade <span>⌄</span>
+    </button>
+    <div id="grade2DropdownMenu" class="dropdown-menu" hidden>
+        <button type="button" >9</button>
+        <button type="button" >10</button>
+        <button type="button" >11</button>
+        <button type="button" >12</button>
+        <button type="button" >All</button>
+    </div>
+    </div>
+
+            <div class="pickType">
+                <p class="hero-title">Select Event</p>
+
+                <div class="form-controls">
+                    <div class="score-dropdown">
+                    <button id="event2DropdownButton" class="dropdown-button"
+            type="button" aria-expanded="false">
+        Select Event <span>⌄</span>
+    </button>
+
+    <div id="event2DropdownMenu" class="dropdown-menu" hidden>
+        <button type="button" >Community Meeting Game</button>
+        <button type="button" >Spirit Week</button>
+        <button type="button" >Write Up Challenge</button>
+        <button type="button" >Other</button>
+    </div>
+</div>
+
+                    <button class="edit-options-button" type="button" onclick="document.getElementById('editOptionsInput').hidden = false;document.getElementById('submitEventField').hidden = false;document.getElementById('editOptionsInput').focus()">
+                         Add Event
+                    </button>
+                </div>
+                <br>
+<input type="text" id="editOptionsInput" placeholder="Enter a new event" hidden>
+<button id="submitEventField" type="button" onclick="addUpperEvent(document.getElementById('editOptionsInput').value);document.getElementById('editOptionsInput').value = '';document.getElementById('editOptionsInput').hidden = true;document.getElementById('submitEventField').hidden = true" hidden> 
+    Submit New Event
+</button>
+            </div>
+
+            <div class="maroonScore">
+                <p class="hero-title">Maroon Score</p>
+
+                <div class="form-controls">
+                    <input
+                        type="number"
+                        id="maroonScore"
+                        placeholder="Enter score"
+                    >
+                </div>
+            </div>
+
+            <div class="whiteScore">
+                <p class="hero-title">White Score</p>
+
+                <div class="form-controls">
+                    <input
+                        type="number"
+                        id="whiteScore"
+                        placeholder="Enter score"
+                    >
+                </div>
+            </div>
+            <button class="submit-button" onclick = "addUpperScore(document.getElementById('whiteScore').value, document.getElementById('maroonScore').value, document.getElementById('event2DropdownButton').textContent.trim(), document.getElementById('grade2DropdownButton').textContent.trim());">
+                Submit
+            </button>
+        </section>
+    </main>
+
+    <script type="module" src="script.js"></script>
+    <script type="module">
+    import {loadEvents} from './script.js';
+    window.loadEvents = loadEvents;
+
+    loadEvents();
+  </script>
+</body>
+</html>
+
