@@ -5,10 +5,7 @@ import {
     collection,
     addDoc,
     getDocs,
-    writeBatch,
-    updateDoc,
-    doc,
-    increment
+    writeBatch
 } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
 // Import needed Firebase Auth functions
 import {
@@ -315,6 +312,27 @@ window.addUpperScore = addUpperScore;
 window.addFieldScore = addFieldScore;
 window.addFieldEvent = addFieldEvent;
 window.addUpperEvent = addUpperEvent;
+
+
+export const loginWithGoogle = async () => {
+    const provider = new GoogleAuthProvider();
+    const isMobile =
+        /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+    try {
+        if (isMobile) {
+            await signInWithRedirect(auth, provider);
+        } else {
+            const result = await signInWithPopup(auth, provider);
+            window.location.href = "logIn.html";
+        }
+    } catch (error) {
+        console.error("Login failed:", error);
+        alert(`Login failed: ${error.code}`);
+    }
+};
+window.loginWithGoogle = loginWithGoogle;
+
 
 const scores = {
     total: { maroon: await getMaroonTotalScore(), white: await getWhiteTotalScore() },
@@ -667,23 +685,7 @@ if (event2DropdownButton && event2DropdownMenu) {
 
 
 // Function: Initiates Google Sign-In
-export const loginWithGoogle = async () => {
-    const provider = new GoogleAuthProvider();
-    const isMobile =
-        /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-    try {
-        if (isMobile) {
-            await signInWithRedirect(auth, provider);
-        } else {
-            const result = await signInWithPopup(auth, provider);
-            window.location.href = "logIn.html";
-        }
-    } catch (error) {
-        console.error("Login failed:", error);
-        alert(`Login failed: ${error.code}`);
-    }
-};
 
 getRedirectResult(auth)
     .then(async (result) => {
