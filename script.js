@@ -8,7 +8,15 @@ import {
     writeBatch
 } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
 // Import needed Firebase Auth functions
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
+import {
+    getAuth,
+    GoogleAuthProvider,
+    signInWithPopup,
+    signInWithRedirect,
+    getRedirectResult,
+    onAuthStateChanged,
+    signOut
+} from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyDFEWpNMbfX3NLZGEA96uIW6w5NQeYQCSQ",
@@ -28,33 +36,29 @@ const auth = getAuth(app);
 // Save both teams' scores in the games collection with the event name, grade, and category.
 // Use Field for Field Day scores and Upper for Upper School scores.
 export const addFieldScore = async function(white, maroon, event, grade) {
-const docRef = await addDoc(collection(db, "games"), {
-white: white,
-maroon: maroon,
-category: "Field",
-event: event,
-grade: grade
-});
+    const docRef = await addDoc(collection(db, "games"), {
+        white: white,
+        maroon: maroon,
+        category: "Field",
+        event: event,
+        grade: grade
+    });
 
-
-await updateDoc(doc(db, "total", "Maroon"), { score: increment(maroon) });
-await updateDoc(doc(db, "total", "White"), { score: increment(white) });
+    const querySnapshot = await getDocs(collection(db, "games"));
 };
 
 export const addUpperScore = async function(white, maroon, event, grade) {
-const docRef = await addDoc(collection(db, "games"), {
-white: white,
-maroon: maroon,
-category: "Upper",
-event: event,
-grade: grade
-});
+    const docRef = await addDoc(collection(db, "games"), {
+        white: white,
+        maroon: maroon,
+        category: "Upper",
+        event: event,
+        grade: grade
+    });
 
-
-await updateDoc(doc(db, "total", "Maroon"), { score: increment(maroon) });
-await updateDoc(doc(db, "total", "White"), { score: increment(white) });
-
+    const querySnapshot = await getDocs(collection(db, "games"));
 };
+
 
 // Save the event name in FieldEvents or UpperEvents, then reload the event dropdowns.
 export const addFieldEvent = async function(event) {
@@ -660,24 +664,42 @@ if (event2DropdownButton && event2DropdownMenu) {
 
 
 // Function: Initiates Google Sign-In
-export const loginWithGoogle = () => {
-  const provider = new GoogleAuthProvider();
-  signInWithPopup(auth, provider)
-    .then((result) => {
-      const user = result.user;
-        if(!user.email.includes("vgbrowne")){
-            logout();
-        }
-        window.location.href='logIn.html'
-      console.log("Signed in as:", user.displayName);
-    //   document.getElementById("userInfo").innerText = `Logged in as: ${user.email} with uid ${user.uid}`;
+export const loginWithGoogle = async () => {
+    const provider = new GoogleAuthProvider();
+    const isMobile =
+        /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
+    try {
+        if (isMobile) {
+            await signInWithRedirect(auth, provider);
+        } else {
+            const result = await signInWithPopup(auth, provider);
+            window.location.href = "logIn.html";
+        }
+    } catch (error) {
+        console.error("Login failed:", error);
+        alert(`Login failed: ${error.code}`);
+    }
+};
+
+getRedirectResult(auth)
+    .then(async (result) => {
+        if (!result) return;
+
+        const user = result.user;
+
+        // if (!user.email.includes("vgbrowne")) {
+        //     await signOut(auth);
+        //     alert("This Google account is not authorized.");
+        //     return;
+        // }
+
+        window.location.href = "logIn.html";
     })
     .catch((error) => {
-    window.location.href='index.html'
-      console.error("Login failed:", error);
+        console.error("Login failed:", error);
+        alert(`Login failed: ${error.code}`);
     });
-};
 
 // Function: Handles sign out
 export const logout = () => {
@@ -685,7 +707,7 @@ export const logout = () => {
     console.log("User signed out.");
     alert("not logged in");
     window.location.href='index.html'
-    // document.getElementById("userInfo").innerText = "Not signed in";
+    // document.getElementById("userInfo").innerText = `Not signed in`;
   });
 };
 
@@ -694,13 +716,12 @@ export const checkLogin = async () => {
   await onAuthStateChanged(auth, (user) => {
     if (user) {
       console.log("User is signed in:", user.displayName);
-    //   document.getElementById("userInfo").innerText = `Logged in as: ${user.email}`;
+    // document.getElementById("userInfo").innerText = `Logged in as: ${user.email}`;
      
     } else {
-    //   document.getElementById("userInfo").innerText = "Not signed in";
+    // document.getElementById("userInfo").innerText = "Not signed in";
     window.location.href='index.html'
       return;
     }
   });
-  
 };
