@@ -5,7 +5,10 @@ import {
     collection,
     addDoc,
     getDocs,
-    writeBatch
+    writeBatch,
+    updateDoc,
+    doc,
+    increment
 } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
 // Import needed Firebase Auth functions
 import {
