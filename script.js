@@ -28,29 +28,33 @@ const auth = getAuth(app);
 // Save both teams' scores in the games collection with the event name, grade, and category.
 // Use Field for Field Day scores and Upper for Upper School scores.
 export const addFieldScore = async function(white, maroon, event, grade) {
-    const docRef = await addDoc(collection(db, "games"), {
-        white: white,
-        maroon: maroon,
-        category: "Field",
-        event: event,
-        grade: grade
-    });
+const docRef = await addDoc(collection(db, "games"), {
+white: white,
+maroon: maroon,
+category: "Field",
+event: event,
+grade: grade
+});
 
-    const querySnapshot = await getDocs(collection(db, "games"));
+
+await updateDoc(doc(db, "total", "Maroon"), { score: increment(maroon) });
+await updateDoc(doc(db, "total", "White"), { score: increment(white) });
 };
 
 export const addUpperScore = async function(white, maroon, event, grade) {
-    const docRef = await addDoc(collection(db, "games"), {
-        white: white,
-        maroon: maroon,
-        category: "Upper",
-        event: event,
-        grade: grade
-    });
+const docRef = await addDoc(collection(db, "games"), {
+white: white,
+maroon: maroon,
+category: "Upper",
+event: event,
+grade: grade
+});
 
-    const querySnapshot = await getDocs(collection(db, "games"));
+
+await updateDoc(doc(db, "total", "Maroon"), { score: increment(maroon) });
+await updateDoc(doc(db, "total", "White"), { score: increment(white) });
+
 };
-
 
 // Save the event name in FieldEvents or UpperEvents, then reload the event dropdowns.
 export const addFieldEvent = async function(event) {
