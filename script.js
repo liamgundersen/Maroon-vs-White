@@ -12,8 +12,6 @@ import {
     getAuth,
     GoogleAuthProvider,
     signInWithPopup,
-    signInWithRedirect,
-    getRedirectResult,
     onAuthStateChanged,
     signOut
 } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
@@ -316,21 +314,16 @@ window.addUpperEvent = addUpperEvent;
 
 export const loginWithGoogle = async () => {
     const provider = new GoogleAuthProvider();
-    const isMobile =
-        /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
     try {
-        if (isMobile) {
-            await signInWithRedirect(auth, provider);
-        } else {
-            const result = await signInWithPopup(auth, provider);
-            window.location.href = "logIn.html";
-        }
+        const result = await signInWithPopup(auth, provider);
+        window.location.href = "logIn.html";
     } catch (error) {
         console.error("Login failed:", error);
         alert(`Login failed: ${error.code}`);
     }
 };
+
 window.loginWithGoogle = loginWithGoogle;
 
 
