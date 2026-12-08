@@ -318,24 +318,47 @@ export const loginWithGoogle = async () => {
 window.loginWithGoogle = loginWithGoogle;
 
 
+const [maroonTotal, whiteTotal, games] = await Promise.all([
+  getMaroonTotalScore(),
+  getWhiteTotalScore(),
+  getDocs(collection(db, "games"))
+]);
+
 const scores = {
-    total: { maroon: await getMaroonTotalScore(), white: await getWhiteTotalScore() },
-    fieldDay: { maroon: await getMaroonFieldDayScore(), white: await getWhiteFieldDayScore() },
-    upperSchool: { maroon: await getUpperMaroonScore(), white: await getUpperWhiteScore() },
-    K: { maroon: await getMaroonGradeScore("K ⌄"), white: await getWhiteGradeScore("K ⌄") },
-    1: { maroon: await getMaroonGradeScore("1 ⌄"), white: await getWhiteGradeScore("1 ⌄") },
-    2: { maroon: await getMaroonGradeScore("2 ⌄"), white: await getWhiteGradeScore("2 ⌄") },
-    3: { maroon: await getMaroonGradeScore("3 ⌄"), white: await getWhiteGradeScore("3 ⌄") },
-    4: { maroon: await getMaroonGradeScore("4 ⌄"), white: await getWhiteGradeScore("4 ⌄") },
-    5: { maroon: await getMaroonGradeScore("5 ⌄"), white: await getWhiteGradeScore("5 ⌄") },
-    6: { maroon: await getMaroonGradeScore("6 ⌄"), white: await getWhiteGradeScore("6 ⌄") },
-    7: { maroon: await getMaroonGradeScore("7 ⌄"), white: await getWhiteGradeScore("7 ⌄") },
-    8: { maroon: await getMaroonGradeScore("8 ⌄"), white: await getWhiteGradeScore("8 ⌄") },
-    9: { maroon: await getMaroonGradeScore("9 ⌄"), white: await getWhiteGradeScore("9 ⌄") },
-    10: { maroon: await getMaroonGradeScore("10 ⌄"), white: await getWhiteGradeScore("10 ⌄") },
-    11: { maroon: await getMaroonGradeScore("11 ⌄"), white: await getWhiteGradeScore("11 ⌄") },
-    12: { maroon: await getMaroonGradeScore("12 ⌄"), white: await getWhiteGradeScore("12 ⌄") }
+  total: { maroon: maroonTotal, white: whiteTotal },
+  fieldDay: { maroon: 0, white: 0 },
+  upperSchool: { maroon: 0, white: 0 }
 };
+
+const grades = ["K", ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
+const scoresByGrade = new Map();
+
+for (const grade of grades) {
+  scores[grade] = { maroon: 0, white: 0 };
+  scoresByGrade.set(`${grade} ⌄`, scores[grade]);
+}
+
+games.forEach((snapshot) => {
+  const game = snapshot.data();
+  const maroon = Number(game.maroon);
+  const white = Number(game.white);
+
+  const gradeScore = scoresByGrade.get(game.grade);
+  if (gradeScore) {
+    gradeScore.maroon += maroon;
+    gradeScore.white += white;
+  }
+
+  if (game.category === "Field") {
+    scores.fieldDay.maroon += maroon;
+    scores.fieldDay.white += white;
+  }
+
+  if (game.category === "Upper") {
+    scores.upperSchool.maroon += maroon;
+    scores.upperSchool.white += white;
+  }
+});
 
 const maroonScoreDisplay =
     document.getElementById("maroon-score");
