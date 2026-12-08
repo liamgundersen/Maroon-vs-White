@@ -1,4 +1,4 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 
 import {
 getFirestore,
@@ -10,7 +10,7 @@ updateDoc,
 doc,
 increment,
 getDoc
-} from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 // Import needed Firebase Auth functions
 import {
     getAuth,
@@ -18,7 +18,7 @@ import {
     signInWithPopup,
     onAuthStateChanged,
     signOut
-} from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyDFEWpNMbfX3NLZGEA96uIW6w5NQeYQCSQ",
