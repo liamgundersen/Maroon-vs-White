@@ -671,24 +671,7 @@ if (event2DropdownButton && event2DropdownMenu) {
 // Function: Initiates Google Sign-In
 
 
-getRedirectResult(auth)
-    .then(async (result) => {
-        if (!result) return;
 
-        const user = result.user;
-
-        // if (!user.email.includes("vgbrowne")) {
-        //     await signOut(auth);
-        //     alert("This Google account is not authorized.");
-        //     return;
-        // }
-
-        window.location.href = "logIn.html";
-    })
-    .catch((error) => {
-        console.error("Login failed:", error);
-        alert(`Login failed: ${error.code}`);
-    });
 
 // Function: Handles sign out
 export const logout = () => {
