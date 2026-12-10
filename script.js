@@ -1,25 +1,20 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js";
 
 import {
-getFirestore,
-collection,
-addDoc,
-getDocs,
-writeBatch,
-updateDoc,
-doc,
-increment,
-getDoc
-} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+    getFirestore,
+    collection,
+    addDoc,
+    getDocs,
+    writeBatch
+} from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
 // Import needed Firebase Auth functions
 import {
     getAuth,
     GoogleAuthProvider,
-    signInWithCredential,
     signInWithPopup,
     onAuthStateChanged,
     signOut
-} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyDFEWpNMbfX3NLZGEA96uIW6w5NQeYQCSQ",
@@ -39,33 +34,29 @@ const auth = getAuth(app);
 // Save both teams' scores in the games collection with the event name, grade, and category.
 // Use Field for Field Day scores and Upper for Upper School scores.
 export const addFieldScore = async function(white, maroon, event, grade) {
-const docRef = await addDoc(collection(db, "games"), {
-white: white,
-maroon: maroon,
-category: "Field",
-event: event,
-grade: grade
-});
+    const docRef = await addDoc(collection(db, "games"), {
+        white: white,
+        maroon: maroon,
+        category: "Field",
+        event: event,
+        grade: grade
+    });
 
-
-await updateDoc(doc(db, "total", "Maroon"), { score: increment(maroon) });
-await updateDoc(doc(db, "total", "White"), { score: increment(white) });
+    const querySnapshot = await getDocs(collection(db, "games"));
 };
 
 export const addUpperScore = async function(white, maroon, event, grade) {
-const docRef = await addDoc(collection(db, "games"), {
-white: white,
-maroon: maroon,
-category: "Upper",
-event: event,
-grade: grade
-});
+    const docRef = await addDoc(collection(db, "games"), {
+        white: white,
+        maroon: maroon,
+        category: "Upper",
+        event: event,
+        grade: grade
+    });
 
-
-await updateDoc(doc(db, "total", "Maroon"), { score: increment(maroon) });
-await updateDoc(doc(db, "total", "White"), { score: increment(white) });
-
+    const querySnapshot = await getDocs(collection(db, "games"));
 };
+
 
 // Save the event name in FieldEvents or UpperEvents, then reload the event dropdowns.
 export const addFieldEvent = async function(event) {
@@ -138,15 +129,32 @@ export const getWhiteGradeScore = async function(grade) {
 
 // Read the saved games and add up all the points for one team across every grade and category.
 export const getMaroonTotalScore = async function() {
-  const snapshot = await getDoc(doc(db, "total", "Maroon"));
-  return snapshot.data().score;
+    const querySnapshot = await getDocs(
+        collection(db, "games")
+    );
+
+    let m = 0;
+
+    querySnapshot.forEach((item) => {
+        m += Number(item.data().maroon);
+    });
+
+    return m;
 };
 
 export const getWhiteTotalScore = async function() {
-  const snapshot = await getDoc(doc(db, "total", "White"));
-  return snapshot.data().score;
-};
+    const querySnapshot = await getDocs(
+        collection(db, "games")
+    );
 
+    let w = 0;
+
+    querySnapshot.forEach((item) => {
+        w += Number(item.data().white);
+    });
+
+    return w;
+};
 
 export const getWhiteFieldDayScore = async function() {
     const querySnapshot = await getDocs(
@@ -303,129 +311,57 @@ window.addFieldScore = addFieldScore;
 window.addFieldEvent = addFieldEvent;
 window.addUpperEvent = addUpperEvent;
 
-// Use the Google OAuth web client for this Firebase project. Register the
-// scoreboard home URL (including its trailing slash) as an authorized redirect URI.
-const googleWebClientId = "773646826573-4rjnrhi63q9oktso80j5idjj4b3qbqse.apps.googleusercontent.com";
-const googleLoginRequestKey = "maroon-white-google-login";
-
-function startGoogleLoginRedirect() {
-    const state = crypto.randomUUID();
-    const nonce = crypto.randomUUID();
-    sessionStorage.setItem(googleLoginRequestKey, JSON.stringify({ state, nonce }));
-
-    const googleUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-    googleUrl.search = new URLSearchParams({
-        client_id: googleWebClientId,
-        redirect_uri: new URL("./", window.location.href).href,
-        response_type: "id_token",
-        scope: "openid email profile",
-        prompt: "select_account",
-        state,
-        nonce
-    });
-    window.location.assign(googleUrl.href);
-}
-
-async function finishGoogleLoginRedirect() {
-    const response = new URLSearchParams(window.location.hash.slice(1));
-    if (!response.has("id_token") && !response.has("error")) {
-        return;
-    }
-
-    // Remove the credential from the address bar before exchanging it with Firebase.
-    history.replaceState(history.state, "", window.location.pathname + window.location.search);
-
-    try {
-        const savedRequest = sessionStorage.getItem(googleLoginRequestKey);
-        sessionStorage.removeItem(googleLoginRequestKey);
-        const request = JSON.parse(savedRequest);
-        if (!request || response.get("state") !== request.state) {
-            throw new Error("Google sign-in could not be matched to this tab. Please try again.");
-        }
-
-        const idToken = response.get("id_token");
-        if (response.has("error") || !idToken) {
-            throw new Error("Google sign-in did not complete. Please try again.");
-        }
-
-        const payload = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-        const claims = JSON.parse(atob(payload));
-        if (claims.nonce !== request.nonce || claims.aud !== googleWebClientId) {
-            throw new Error("Google sign-in could not be verified. Please try again.");
-        }
-
-        await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
-        window.location.replace("logIn.html");
-    } catch (error) {
-        alert(`Login failed: ${error.code || error.message}`);
-    }
-}
-
-if (googleWebClientId) {
-    void finishGoogleLoginRedirect();
-}
 
 export const loginWithGoogle = async () => {
-    try {
-        const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-            (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-        if (isIOS && googleWebClientId) {
-            startGoogleLoginRedirect();
-            return;
-        }
+    const provider = new GoogleAuthProvider();
 
-        await signInWithPopup(auth, new GoogleAuthProvider());
-        window.location.href = "logIn.html";
+    provider.setCustomParameters({
+        prompt: "select_account"
+    });
+
+    try {
+        const result = await signInWithPopup(auth, provider);
+        const email = result.user.email?.toLowerCase() || "";
+
+        if (email.endsWith("@stab.org")) {
+            // teachers continue to the score-entry page
+            window.location.href = "logIn.html";
+        } else {
+            // Remove the unauthorized user from Firebase Auth
+            await signOut(auth);
+
+            // Send non-teachers to a different page
+            window.location.href = "studentLogIn.html";
+        }
     } catch (error) {
         console.error("Login failed:", error);
-        alert(`Login failed: ${error.code || error.message}`);
+        alert(`Login failed: ${error.code}`);
     }
 };
 
 window.loginWithGoogle = loginWithGoogle;
 
+window.loginWithGoogle = loginWithGoogle;
 
-const [maroonTotal, whiteTotal, games] = await Promise.all([
-  getMaroonTotalScore(),
-  getWhiteTotalScore(),
-  getDocs(collection(db, "games"))
-]);
 
 const scores = {
-  total: { maroon: maroonTotal, white: whiteTotal },
-  fieldDay: { maroon: 0, white: 0 },
-  upperSchool: { maroon: 0, white: 0 }
+    total: { maroon: await getMaroonTotalScore(), white: await getWhiteTotalScore() },
+    fieldDay: { maroon: await getMaroonFieldDayScore(), white: await getWhiteFieldDayScore() },
+    upperSchool: { maroon: await getUpperMaroonScore(), white: await getUpperWhiteScore() },
+    K: { maroon: await getMaroonGradeScore("K ⌄"), white: await getWhiteGradeScore("K ⌄") },
+    1: { maroon: await getMaroonGradeScore("1 ⌄"), white: await getWhiteGradeScore("1 ⌄") },
+    2: { maroon: await getMaroonGradeScore("2 ⌄"), white: await getWhiteGradeScore("2 ⌄") },
+    3: { maroon: await getMaroonGradeScore("3 ⌄"), white: await getWhiteGradeScore("3 ⌄") },
+    4: { maroon: await getMaroonGradeScore("4 ⌄"), white: await getWhiteGradeScore("4 ⌄") },
+    5: { maroon: await getMaroonGradeScore("5 ⌄"), white: await getWhiteGradeScore("5 ⌄") },
+    6: { maroon: await getMaroonGradeScore("6 ⌄"), white: await getWhiteGradeScore("6 ⌄") },
+    7: { maroon: await getMaroonGradeScore("7 ⌄"), white: await getWhiteGradeScore("7 ⌄") },
+    8: { maroon: await getMaroonGradeScore("8 ⌄"), white: await getWhiteGradeScore("8 ⌄") },
+    9: { maroon: await getMaroonGradeScore("9 ⌄"), white: await getWhiteGradeScore("9 ⌄") },
+    10: { maroon: await getMaroonGradeScore("10 ⌄"), white: await getWhiteGradeScore("10 ⌄") },
+    11: { maroon: await getMaroonGradeScore("11 ⌄"), white: await getWhiteGradeScore("11 ⌄") },
+    12: { maroon: await getMaroonGradeScore("12 ⌄"), white: await getWhiteGradeScore("12 ⌄") }
 };
-
-const grades = ["K", ...Array.from({ length: 12 }, (_, i) => String(i + 1))];
-const scoresByGrade = new Map();
-
-for (const grade of grades) {
-  scores[grade] = { maroon: 0, white: 0 };
-  scoresByGrade.set(`${grade} ⌄`, scores[grade]);
-}
-
-games.forEach((snapshot) => {
-  const game = snapshot.data();
-  const maroon = Number(game.maroon);
-  const white = Number(game.white);
-
-  const gradeScore = scoresByGrade.get(game.grade);
-  if (gradeScore) {
-    gradeScore.maroon += maroon;
-    gradeScore.white += white;
-  }
-
-  if (game.category === "Field") {
-    scores.fieldDay.maroon += maroon;
-    scores.fieldDay.white += white;
-  }
-
-  if (game.category === "Upper") {
-    scores.upperSchool.maroon += maroon;
-    scores.upperSchool.white += white;
-  }
-});
 
 const maroonScoreDisplay =
     document.getElementById("maroon-score");
@@ -761,7 +697,24 @@ if (event2DropdownButton && event2DropdownMenu) {
 // Function: Initiates Google Sign-In
 
 
+getRedirectResult(auth)
+    .then(async (result) => {
+        if (!result) return;
 
+        const user = result.user;
+
+        // if (!user.email.includes("vgbrowne")) {
+        //     await signOut(auth);
+        //     alert("This Google account is not authorized.");
+        //     return;
+        // }
+
+        window.location.href = "logIn.html";
+    })
+    .catch((error) => {
+        console.error("Login failed:", error);
+        alert(`Login failed: ${error.code}`);
+    });
 
 // Function: Handles sign out
 export const logout = () => {

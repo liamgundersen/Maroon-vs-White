@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Maroon vs White</title>
+    <title>Submit Field Day Scores | Maroon vs White</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -101,7 +101,7 @@
                     >
                 </div>
             </div>
-            <button class="submit-button" onclick = "addFieldScore(document.getElementById('whiteScore').value, document.getElementById('maroonScore').value, document.getElementById('event1DropdownButton').textContent.trim(), document.getElementById('grade1DropdownButton').textContent.trim());">
+            <button class="submit-button" onclick = "addFieldScore(document.getElementById('whiteScore').value, document.getElementById('maroonScore').value, document.getElementById('event1DropdownButton').textContent.trim(), document.getElementById('grade1DropdownButton').textContent.trim());document.getElementById('whiteScore').value = ''; document.getElementById('maroonScore').value = '';">
                 Submit
             </button>
         </section>
