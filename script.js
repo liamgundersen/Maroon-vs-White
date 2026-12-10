@@ -31,7 +31,9 @@ const auth = getAuth(app);
 // Replace these four placeholder addresses when the actual accounts are chosen.
 const studentEmails = new Set([
     "mvw-student-4b1f@stab.org",
-    "mvw-student-8d6c@stab.org"
+    "mvw-student-8d6c@stab.org",
+    "lgundersen28@students.stab.org",
+    "gbrowne28@students.stab.org"
 ]);
 const adminEmails = new Set([
     "mvw-admin-9f3a@stab.org",
@@ -42,6 +44,12 @@ const googleLoginRequestKey = "maroon-white-google-login";
 
 function isSchoolAccount(user) {
     return user?.email?.toLowerCase().endsWith("@stab.org") === true;
+}
+
+function isAllowedScoreUser(user) {
+    const email = user?.email?.toLowerCase();
+    return studentEmails.has(email) ||
+        (isSchoolAccount(user) && user.providerData.some(provider => provider.providerId === "google.com"));
 }
 
 async function routeGoogleUser(user) {
@@ -149,7 +157,9 @@ export const loginWithStudentPassword = async (email, password) => {
             await signOut(auth);
             throw new Error("This student email is not allowed to sign in.");
         }
-        window.location.href = "submitUpper.html";
+        window.location.href = normalizedEmail === "lgundersen28@students.stab.org"
+            ? "logIn2.html"
+            : "submitUpper.html";
     } catch (error) {
         console.error("Student login failed:", error);
         alert(`Student login failed: ${error.message}`);
@@ -159,8 +169,7 @@ window.loginWithStudentPassword = loginWithStudentPassword;
 
 export const checkLogin = () => {
     onAuthStateChanged(auth, (user) => {
-        const email = user?.email?.toLowerCase();
-        if (!isSchoolAccount(user) || (!studentEmails.has(email) && user.providerData.every(provider => provider.providerId !== "google.com"))) {
+        if (!isAllowedScoreUser(user)) {
             window.location.href = "index.html";
         }
     });
@@ -170,7 +179,7 @@ export const checkLogin = () => {
 // Save both teams' scores in the games collection with the event name, grade, and category.
 // Use Field for Field Day scores and Upper for Upper School scores.
 export const addFieldScore = async function(white, maroon, event, grade) {
-if (!isSchoolAccount(auth.currentUser)) throw new Error("Sign in with your @stab.org account first.");
+if (!isAllowedScoreUser(auth.currentUser)) throw new Error("Sign in with an allowed school account first.");
 const docRef = await addDoc(collection(db, "games"), {
 white: white,
 maroon: maroon,
@@ -185,7 +194,7 @@ await updateDoc(doc(db, "total", "White"), { score: increment(white) });
 };
 
 export const addUpperScore = async function(white, maroon, event, grade) {
-if (!isSchoolAccount(auth.currentUser)) throw new Error("Sign in with your @stab.org account first.");
+if (!isAllowedScoreUser(auth.currentUser)) throw new Error("Sign in with an allowed school account first.");
 const docRef = await addDoc(collection(db, "games"), {
 white: white,
 maroon: maroon,
@@ -202,7 +211,7 @@ await updateDoc(doc(db, "total", "White"), { score: increment(white) });
 
 // Save the event name in FieldEvents or UpperEvents, then reload the event dropdowns.
 export const addFieldEvent = async function(event) {
-if (!isSchoolAccount(auth.currentUser)) throw new Error("Sign in with your @stab.org account first.");
+if (!isAllowedScoreUser(auth.currentUser)) throw new Error("Sign in with an allowed school account first.");
 const docRef = await addDoc(collection(db, "FieldEvents"), {
 event: event
 });
@@ -212,7 +221,7 @@ await loadEvents();
 };
 
 export const addUpperEvent = async function(event) {
-if (!isSchoolAccount(auth.currentUser)) throw new Error("Sign in with your @stab.org account first.");
+if (!isAllowedScoreUser(auth.currentUser)) throw new Error("Sign in with an allowed school account first.");
 const docRef = await addDoc(collection(db, "UpperEvents"), {
 event: event
 });
