@@ -48,13 +48,14 @@
                 </div>
             </div>
 
-            <button class="submit-button" type="button">
+            <button class="submit-button" type="button" onclick="loginWithStudentPassword(document.getElementById('schoolEmail').value, document.getElementById('studentPassword').value)">
                 Submit
             </button>
-            <button class="submit-button" type="button">
+            <button class="submit-button" type="button" onclick="loginWithGoogle()">
                 Log In With Google (Faculty)
             </button>
         </section>
     </main>
+    <script type="module" src="script.js"></script>
 </body>
 </html>
