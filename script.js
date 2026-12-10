@@ -447,23 +447,17 @@ window.addFieldEvent = addFieldEvent;
 window.addUpperEvent = addUpperEvent;
 
 const scores = {
-total: { maroon: await getMaroonTotalScore(), white: await getWhiteTotalScore() },
-fieldDay: { maroon: await getMaroonFieldDayScore(), white: await getWhiteFieldDayScore() },
-upperSchool: { maroon: await getUpperMaroonScore(), white: await getUpperWhiteScore() },
-K: { maroon: await getMaroonGradeScore("K ⌄"), white: await getWhiteGradeScore("K ⌄") },
-1: { maroon: await getMaroonGradeScore("1 ⌄"), white: await getWhiteGradeScore("1 ⌄") },
-2: { maroon: await getMaroonGradeScore("2 ⌄"), white: await getWhiteGradeScore("2 ⌄") },
-3: { maroon: await getMaroonGradeScore("3 ⌄"), white: await getWhiteGradeScore("3 ⌄") },
-4: { maroon: await getMaroonGradeScore("4 ⌄"), white: await getWhiteGradeScore("4 ⌄") },
-5: { maroon: await getMaroonGradeScore("5 ⌄"), white: await getWhiteGradeScore("5 ⌄") },
-6: { maroon: await getMaroonGradeScore("6 ⌄"), white: await getWhiteGradeScore("6 ⌄") },
-7: { maroon: await getMaroonGradeScore("7 ⌄"), white: await getWhiteGradeScore("7 ⌄") },
-8: { maroon: await getMaroonGradeScore("8 ⌄"), white: await getWhiteGradeScore("8 ⌄") },
-9: { maroon: await getMaroonGradeScore("9 ⌄"), white: await getWhiteGradeScore("9 ⌄") },
-10: { maroon: await getMaroonGradeScore("10 ⌄"), white: await getWhiteGradeScore("10 ⌄") },
-11: { maroon: await getMaroonGradeScore("11 ⌄"), white: await getWhiteGradeScore("11 ⌄") },
-12: { maroon: await getMaroonGradeScore("12 ⌄"), white: await getWhiteGradeScore("12 ⌄") }
+  total: { maroon: "", white: "" },
+  fieldDay: { maroon: 0, white: 0 },
+  upperSchool: { maroon: 0, white: 0 }
 };
+
+const grades = ["K", ...Array.from({ length: 12 }, (_, index) => String(index + 1))];
+const scoresByGrade = new Map();
+for (const grade of grades) {
+  scores[grade] = { maroon: 0, white: 0 };
+  scoresByGrade.set(`${grade} ⌄`, scores[grade]);
+}
 
 const maroonScoreDisplay =
 document.getElementById("maroon-score");
@@ -568,6 +562,45 @@ document.addEventListener("click", (event) => {
 
 gradeSlider.hidden = true;
 displayScores(scores.total);
+
+Promise.all([getMaroonTotalScore(), getWhiteTotalScore()])
+  .then(([maroon, white]) => {
+    scores.total = { maroon, white };
+    if (selectedScore === "total") {
+      displayScores(scores.total);
+    }
+  })
+  .catch((error) => console.error("Could not load total scores:", error));
+
+getDocs(collection(db, "games"))
+  .then((snapshot) => {
+    snapshot.forEach((gameSnapshot) => {
+      const game = gameSnapshot.data();
+      const maroon = Number(game.maroon);
+      const white = Number(game.white);
+      const gradeScores = scoresByGrade.get(game.grade);
+
+      if (gradeScores) {
+        gradeScores.maroon += maroon;
+        gradeScores.white += white;
+      }
+      if (game.category === "Field") {
+        scores.fieldDay.maroon += maroon;
+        scores.fieldDay.white += white;
+      }
+      if (game.category === "Upper") {
+        scores.upperSchool.maroon += maroon;
+        scores.upperSchool.white += white;
+      }
+    });
+
+    if (selectedScore === "grade") {
+      updateGradeScores();
+    } else if (selectedScore !== "total") {
+      displayScores(scores[selectedScore]);
+    }
+  })
+  .catch((error) => console.error("Could not load game scores:", error));
 
 }
 
