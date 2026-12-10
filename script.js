@@ -15,6 +15,7 @@ getDoc
 import {
     getAuth,
     GoogleAuthProvider,
+    signInWithCredential,
     signInWithPopup,
     onAuthStateChanged,
     signOut
@@ -302,16 +303,82 @@ window.addFieldScore = addFieldScore;
 window.addFieldEvent = addFieldEvent;
 window.addUpperEvent = addUpperEvent;
 
+// Use the Google OAuth web client for this Firebase project. Register the
+// scoreboard home URL (including its trailing slash) as an authorized redirect URI.
+const googleWebClientId = "773646826573-4rjnrhi63q9oktso80j5idjj4b3qbqse.apps.googleusercontent.com";
+const googleLoginRequestKey = "maroon-white-google-login";
 
-export const loginWithGoogle = async () => {
-    const provider = new GoogleAuthProvider();
+function startGoogleLoginRedirect() {
+    const state = crypto.randomUUID();
+    const nonce = crypto.randomUUID();
+    sessionStorage.setItem(googleLoginRequestKey, JSON.stringify({ state, nonce }));
+
+    const googleUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    googleUrl.search = new URLSearchParams({
+        client_id: googleWebClientId,
+        redirect_uri: new URL("./", window.location.href).href,
+        response_type: "id_token",
+        scope: "openid email profile",
+        prompt: "select_account",
+        state,
+        nonce
+    });
+    window.location.assign(googleUrl.href);
+}
+
+async function finishGoogleLoginRedirect() {
+    const response = new URLSearchParams(window.location.hash.slice(1));
+    if (!response.has("id_token") && !response.has("error")) {
+        return;
+    }
+
+    // Remove the credential from the address bar before exchanging it with Firebase.
+    history.replaceState(history.state, "", window.location.pathname + window.location.search);
 
     try {
-        const result = await signInWithPopup(auth, provider);
+        const savedRequest = sessionStorage.getItem(googleLoginRequestKey);
+        sessionStorage.removeItem(googleLoginRequestKey);
+        const request = JSON.parse(savedRequest);
+        if (!request || response.get("state") !== request.state) {
+            throw new Error("Google sign-in could not be matched to this tab. Please try again.");
+        }
+
+        const idToken = response.get("id_token");
+        if (response.has("error") || !idToken) {
+            throw new Error("Google sign-in did not complete. Please try again.");
+        }
+
+        const payload = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const claims = JSON.parse(atob(payload));
+        if (claims.nonce !== request.nonce || claims.aud !== googleWebClientId) {
+            throw new Error("Google sign-in could not be verified. Please try again.");
+        }
+
+        await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+        window.location.replace("logIn.html");
+    } catch (error) {
+        alert(`Login failed: ${error.code || error.message}`);
+    }
+}
+
+if (googleWebClientId) {
+    void finishGoogleLoginRedirect();
+}
+
+export const loginWithGoogle = async () => {
+    try {
+        const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+            (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        if (isIOS && googleWebClientId) {
+            startGoogleLoginRedirect();
+            return;
+        }
+
+        await signInWithPopup(auth, new GoogleAuthProvider());
         window.location.href = "logIn.html";
     } catch (error) {
         console.error("Login failed:", error);
-        alert(`Login failed: ${error.code}`);
+        alert(`Login failed: ${error.code || error.message}`);
     }
 };
 
