@@ -9,10 +9,11 @@ writeBatch,
 updateDoc,
 doc,
 increment,
-getDoc
+getDoc,
+getDocFromServer
 } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
 // Import needed Firebase Auth functions
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInWithCredential, signInWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInWithCredential, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
 
 const firebaseConfig = {
 apiKey: "AIzaSyDFEWpNMbfX3NLZGEA96uIW6w5NQeYQCSQ",
@@ -27,7 +28,7 @@ measurementId: "G-8DYK8NDFRZ"
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
-export { app, auth };
+export { app, auth, db };
 
 // Replace these four placeholder addresses when the actual accounts are chosen.
 const studentEmails = new Set([
@@ -52,12 +53,23 @@ const schoolEmailPattern = /^[^@\s]+@(?:students\.)?stab\.org$/i;
 
 export async function getManagedRole(user, refresh = false) {
     if (!user || !schoolEmailPattern.test(user.email || "")) return null;
-    const { claims } = await user.getIdTokenResult(refresh);
-    return Object.hasOwn(rolePages, claims.mvwRole) ? claims.mvwRole : null;
+    if (refresh) await user.reload();
+    if (!user.emailVerified) return null;
+    await user.getIdToken(refresh);
+    const snapshot = await getDocFromServer(doc(db, "mvwAccess", user.email.toLowerCase()));
+    const role = snapshot.exists() ? snapshot.data().role : null;
+    return Object.hasOwn(rolePages, role) ? role : null;
 }
 
 async function getRole(user, refresh = false) {
-    const managed = await getManagedRole(user, refresh);
+    let managed;
+    try {
+        managed = await getManagedRole(user, refresh);
+    } catch (error) {
+        // A missing/inaccessible permissions collection during setup must not
+        // break the legacy test login. Other accounts fail closed.
+        if (user?.email?.toLowerCase() !== "lgundersen28@students.stab.org") throw error;
+    }
     if (managed) return managed;
     const email = user?.email?.toLowerCase();
     // Keep the existing test accounts and faculty sign-in working during migration.
@@ -76,6 +88,16 @@ async function isAllowedScoreUser(user, allowed = ["student", "teacher", "admin"
 
 async function routeUser(user) {
     const role = await getRole(user, true);
+    if (!role && user && schoolEmailPattern.test(user.email || "") && !user.emailVerified) {
+        try {
+            await sendEmailVerification(user);
+            alert("Check your school inbox for a verification email, then log in again.");
+        } catch (error) {
+            alert("Please verify your school email before logging in. Try again later if your verification email has not arrived.");
+        }
+        await signOut(auth);
+        return;
+    }
     if (!role) {
         await signOut(auth);
         throw new Error("This account has not been authorized to sign in.");
@@ -433,6 +455,7 @@ return w + ", " + m;
 
 // Delete every game document from Firestore in batches of up to 500.
 export const clearScores = async function() {
+if (await getManagedRole(auth.currentUser, true) !== "admin") throw new Error("Administrator access required.");
 const snapshot = await getDocs(
 collection(db, "games")
 );

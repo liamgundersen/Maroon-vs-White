@@ -51,14 +51,18 @@
             <button class="submit-button" type="button" onclick="loginWithStudentPassword(document.getElementById('schoolEmail').value, document.getElementById('studentPassword').value)">
                 Submit
             </button>
-            <button class="submit-button" type="button" onclick="resetSchoolPassword(document.getElementById('schoolEmail').value)">
-                Forgot Password
-            </button>
+            <p class="login-links"><a href="#reset-password" id="resetPasswordLink">Forgot Password?</a></p>
             <button class="submit-button" type="button" onclick="loginWithGoogle()">
                 Log In With Google (Faculty)
             </button>
         </section>
     </main>
-    <script type="module" src="script.js"></script>
+    <script type="module">
+        import "./script.js";
+        document.getElementById("resetPasswordLink").addEventListener("click", (event) => {
+            event.preventDefault();
+            window.resetSchoolPassword(document.getElementById("schoolEmail").value);
+        });
+    </script>
 </body>
 </html>

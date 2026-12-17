@@ -1,29 +1,19 @@
-# Activate admin invitations (one-time setup)
+# Spark admin setup (no Blaze or Cloud Functions)
 
-This feature uses a server-enforced Firebase Authentication custom claim (`mvwRole`) and a callable Cloud Function. The role is mirrored under `mvwUserRoles/{uid}` in Firestore; the mirror is not authorization data. The client requests the built-in password reset email only after account creation.
+The admin page approves an email and role in Firestore, creates a Firebase Auth user in a separate in-memory session with a random temporary password, and sends a Firebase password reset email. The recipient sets the password through Firebase. Verified email ownership and Firestore Security Rules—not browser JavaScript—authorize access.
 
-1. Open Cloud Shell using the Google account that owns `maroon-and-white-c6e17`. Make sure the Firebase project is on Blaze (billing required for deploying Cloud Functions), Email/Password is enabled, and your existing Liam password account exists. Do not put a service account key in the repo.
-2. From Cloud Shell:
+## One-time setup on your Firebase computer
 
-```bash
-git clone https://github.com/liamgundersen/Maroon-vs-White.git
-cd Maroon-vs-White
-gcloud config set project maroon-and-white-c6e17
-gcloud iam service-accounts create mvw-invites --display-name="Maroon White invitations"
-gcloud projects add-iam-policy-binding maroon-and-white-c6e17 --member="serviceAccount:mvw-invites@maroon-and-white-c6e17.iam.gserviceaccount.com" --role="roles/firebaseauth.admin"
-gcloud projects add-iam-policy-binding maroon-and-white-c6e17 --member="serviceAccount:mvw-invites@maroon-and-white-c6e17.iam.gserviceaccount.com" --role="roles/datastore.user"
-cd functions
-npm install
-gcloud auth application-default login
-node bootstrap-admin.js
-cd ..
-npx firebase-tools deploy --only functions:inviteUser --project maroon-and-white-c6e17
-```
+1. In Firebase Authentication, ensure Email/Password is enabled. Keep the existing Liam password account.
+2. In Firestore Database > Rules, copy your current rules somewhere safe. Review [firestore.rules](firestore.rules) in this repository: it preserves public reads of games, totals and event lists, and restricts writes by role. If these are your only collections, replace the rules with that file and Publish. Otherwise merge the rules carefully. Do not keep a broad wildcard allow rule: overlapping allow rules bypass restrictions. Never use the admin form until these rules are published.
+3. In Firestore Database > Data, click Start collection. Collection ID: `mvwAccess`. Document ID: `lgundersen28@students.stab.org`. Add field `role` (type string) with value `admin`. Save. Do this in the Firebase console, not the website.
+4. Log into the site, choose Admin Page, and click Verify my school email if prompted. Complete the verification link in your inbox, then refresh the admin page or sign in again.
+5. Add a test user and select Student, Teacher, or Admin. The default Firebase password-reset email contains the secure password setup link; on first sign-in, a user whose email is not yet verified will receive a verification message. No other users' passwords are displayed to the administrator.
 
-If the repository is already cloned, use `git pull` instead. You may be prompted for Firebase CLI authentication or to enable required APIs. Depending on project IAM, the deploying account may need permission to act as the dedicated service account.
+The Spark plan currently permits up to 150 password-reset emails and 1,000 verification emails per day; new account creation also has per-IP limits. If provisioning or sending fails, submit the same email and role to retry. Existing role changes are deliberately blocked.
 
-3. Sign out and back into the website as Liam. The admin form unlocks once Firebase issues the admin claim. Add an authorized school email and role. The password setup link uses Firebase's built-in password reset template (Authentication > Templates > Password reset).
-4. Roles: Student -> submitUpper.html; Teacher -> logIn.html; Admin -> logIn2.html. Existing test login and faculty Google behavior are preserved.
-5. Before production, inspect the live Firestore security rules. Use the verified token's `request.auth.token.mvwRole` to enforce scoring permissions server-side and deny direct client access to `mvwUserRoles`. Do not replace existing scoring rules blindly: overlapping wildcard allow rules must also be narrowed. The invitation endpoint itself checks the authenticated caller's actual admin claim, independently of Firestore or page visibility.
+## Security and scope
 
-Existing accounts cannot be silently promoted by the invitation form. If you need to change or revoke a role after an account exists, add a separately authorized management endpoint later.
+Firebase's client Auth signup API is available publicly when Email/Password is enabled. An account alone does not grant scoring or admin access; verified email plus the rules above are required. The existing verified faculty Google sign-in and verified legacy test accounts are preserved for compatibility. To revoke or modify those permissions or existing roles, extend the admin workflow and rules deliberately. The existing score system still permits authorized score submitters to update totals; tighter score integrity checks would require changing the scoring-write model. Review any other collections before replacing live rules.
+
+No deployment, billing, or service-account keys are needed.
