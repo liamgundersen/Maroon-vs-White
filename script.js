@@ -54,23 +54,29 @@ const emailPattern = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/i;
 export async function getManagedRole(user, refresh = false) {
     if (!user || !emailPattern.test(user.email || "")) return null;
     if (refresh) await user.reload();
-    if (!user.emailVerified) return null;
     await user.getIdToken(refresh);
-    const snapshot = await getDocFromServer(doc(db, "mvwAccess", user.email.toLowerCase()));
+    let snapshot;
+    try {
+        snapshot = await getDocFromServer(doc(db, "mvwAccess", user.email.toLowerCase()));
+    } catch (error) {
+        // Unverified legacy accounts have no UID binding and must verify ownership.
+        if (!user.emailVerified && error.code === "permission-denied") return null;
+        throw error;
+    }
     if (!snapshot.exists()) return null;
-    const role = snapshot.data().role;
+    const { role, uid } = snapshot.data();
+    if (uid !== undefined && uid !== user.uid) throw new Error("Account UID does not match the invitation.");
+    if (uid === undefined && !user.emailVerified) return null;
     if (!Object.hasOwn(rolePages, role)) throw new Error("Invalid account role.");
     return role;
 }
 
-// Every admin page and successful login uses this same role resolver.
-// Verified email is mandatory because self-signup is available on Spark.
+// New invitations are bound to the Auth UID; legacy email-only roles still require verification.
 export async function getRole(user, refresh = false) {
     if (!user || !emailPattern.test(user.email || "")) return null;
-    if (refresh) await user.reload();
-    if (!user.emailVerified) return null;
     const managed = await getManagedRole(user, refresh);
     if (managed) return managed;
+    if (!user.emailVerified) return null;
     const email = user.email.toLowerCase();
     const token = await user.getIdTokenResult();
     if (email === "lgundersen28@students.stab.org") return "admin";

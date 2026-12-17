@@ -1,10 +1,13 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function verifiedEmailUser() {
+    function authenticatedEmailUser() {
       return request.auth != null &&
-        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
         request.auth.token.email.lower().matches('^[^@ /]+@[^@ /]+[.][^@ /]+$');
+    }
+    function verifiedEmailUser() {
+      return authenticatedEmailUser() && request.auth.token.email_verified == true;
     }
     function accountEmail() {
       return request.auth.token.email.lower();
@@ -13,8 +16,17 @@ service cloud.firestore {
       let email = accountEmail();
       return /databases/$(database)/documents/mvwAccess/$(email);
     }
+    function roleOwner(data) {
+      return authenticatedEmailUser() &&
+        ((data.keys().hasAny(['uid']) && data.uid == request.auth.uid) ||
+         (!data.keys().hasAny(['uid']) && verifiedEmailUser()));
+    }
     function managedRole(role) {
-      return verifiedEmailUser() && exists(rolePath()) && get(rolePath()).data.role == role;
+      return authenticatedEmailUser() && exists(rolePath()) &&
+        roleOwner(get(rolePath()).data) && get(rolePath()).data.role == role;
+    }
+    function validUID(uid) {
+      return uid is string && uid.size() > 0 && uid.size() <= 128;
     }
     function legacyAdmin() {
       return verifiedEmailUser() && !exists(rolePath()) &&
@@ -43,15 +55,22 @@ service cloud.firestore {
       return canField() || managedRole('student') || legacyStudent();
     }
     match /mvwAccess/{email} {
-      allow get: if verifiedEmailUser() && (accountEmail() == email || isAdmin());
+      allow get: if isAdmin() ||
+        (authenticatedEmailUser() && accountEmail() == email &&
+          (verifiedEmailUser() || (resource != null && roleOwner(resource.data))));
       allow list: if isAdmin();
       allow create: if isAdmin() &&
         email.size() <= 254 && email == email.lower() &&
         email.matches('^[^@ /]+@[^@ /]+[.][^@ /]+$') &&
-        request.resource.data.keys().hasOnly(['role']) &&
-        request.resource.data.role in ['student', 'teacher', 'admin'];
-      // Future role changes/revocations should use a deliberately designed flow.
-      allow update, delete: if false;
+        request.resource.data.keys().hasOnly(['role', 'uid']) &&
+        request.resource.data.role in ['student', 'teacher', 'admin'] &&
+        (!request.resource.data.keys().hasAny(['uid']) || validUID(request.resource.data.uid));
+      // Only a UID may be attached to an existing email-only role. Role changes are not allowed.
+      allow update: if isAdmin() &&
+        !resource.data.keys().hasAny(['uid']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']) &&
+        validUID(request.resource.data.uid);
+      allow delete: if false;
     }
     match /games/{gameId} {
       allow read: if true;
