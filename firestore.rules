@@ -15,13 +15,67 @@ service cloud.firestore {
     function managedRole(role) {
       return verifiedSchoolUser() && exists(rolePath()) && get(rolePath()).data.role == role;
     }
+    function legacyAdmin() {
+      return verifiedSchoolUser() && !exists(rolePath()) &&
+        (schoolEmail() == 'lgundersen28@students.stab.org' ||
+         (schoolEmail() in ['mvw-admin-9f3a@stab.org', 'mvw-admin-7c2e@stab.org'] &&
+          request.auth.token.firebase.sign_in_provider == 'google.com'));
+    }
     function isAdmin() {
-      return managedRole('admin');
+      return managedRole('admin') || legacyAdmin();
     }
     function legacyFaculty() {
       return verifiedSchoolUser() && !exists(rolePath()) &&
         request.auth.token.firebase.sign_in_provider == 'google.com' &&
-        schoolEmail().matches('^[^@ /]+@stab[.]org$');
+        schoolEmail().matches('^[^@ /]+@stab[.]org
+    }
+    function legacyStudent() {
+      return verifiedSchoolUser() && !exists(rolePath()) &&
+        schoolEmail() in ['lgundersen28@students.stab.org', 'gbrowne28@students.stab.org',
+          'mvw-student-4b1f@stab.org', 'mvw-student-8d6c@stab.org'];
+    }
+    function canField() {
+      return isAdmin() || managedRole('teacher') || legacyFaculty();
+    }
+    function canUpper() {
+      return canField() || managedRole('student') || legacyStudent();
+    }
+    match /mvwAccess/{email} {
+      allow get: if verifiedSchoolUser() && (schoolEmail() == email || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        email.size() <= 254 && email == email.lower() &&
+        request.resource.data.keys().hasOnly(['role']) &&
+        ((request.resource.data.role == 'student' && email.matches('^[^@ /]+@students[.]stab[.]org$')) ||
+         (request.resource.data.role == 'teacher' && email.matches('^[^@ /]+@stab[.]org$')) ||
+         (request.resource.data.role == 'admin' && email.matches('^[^@ /]+@(students[.])?stab[.]org$')));
+      // Future role changes/revocations should use a deliberately designed flow.
+      allow update, delete: if false;
+    }
+    match /games/{gameId} {
+      allow read: if true;
+      allow create: if (request.resource.data.category == 'Upper' && canUpper()) ||
+        (request.resource.data.category == 'Field' && canField());
+      allow delete: if isAdmin();
+    }
+    match /total/{team} {
+      allow read: if true;
+      allow update: if canUpper() && team in ['Maroon', 'White'] &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['score']) &&
+        request.resource.data.score is number;
+    }
+    match /UpperEvents/{eventId} {
+      allow read: if true;
+      allow create: if canUpper();
+    }
+    match /FieldEvents/{eventId} {
+      allow read: if true;
+      allow create: if canField();
+    }
+  }
+}
+) &&
+        !(schoolEmail() in ['mvw-student-4b1f@stab.org', 'mvw-student-8d6c@stab.org']);
     }
     function legacyStudent() {
       return verifiedSchoolUser() && !exists(rolePath()) &&

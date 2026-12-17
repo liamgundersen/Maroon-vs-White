@@ -49,7 +49,7 @@ function isSchoolAccount(user) {
 }
 
 const rolePages = { student: "submitUpper.html", teacher: "logIn.html", admin: "logIn2.html" };
-const schoolEmailPattern = /^[^@\s]+@(?:students\.)?stab\.org$/i;
+const schoolEmailPattern = /^[^@\s/]+@(?:students\.)?stab\.org$/i;
 
 export async function getManagedRole(user, refresh = false) {
     if (!user || !schoolEmailPattern.test(user.email || "")) return null;
@@ -57,28 +57,29 @@ export async function getManagedRole(user, refresh = false) {
     if (!user.emailVerified) return null;
     await user.getIdToken(refresh);
     const snapshot = await getDocFromServer(doc(db, "mvwAccess", user.email.toLowerCase()));
-    const role = snapshot.exists() ? snapshot.data().role : null;
-    return Object.hasOwn(rolePages, role) ? role : null;
+    if (!snapshot.exists()) return null;
+    const role = snapshot.data().role;
+    if (!Object.hasOwn(rolePages, role)) throw new Error("Invalid account role.");
+    return role;
 }
 
-async function getRole(user, refresh = false) {
-    let managed;
-    try {
-        managed = await getManagedRole(user, refresh);
-    } catch (error) {
-        // A missing/inaccessible permissions collection during setup must not
-        // break the legacy test login. Other accounts fail closed.
-        if (user?.email?.toLowerCase() !== "lgundersen28@students.stab.org") throw error;
-    }
+// Every admin page and successful login uses this same role resolver.
+// Verified email is mandatory because self-signup is available on Spark.
+export async function getRole(user, refresh = false) {
+    if (!user || !schoolEmailPattern.test(user.email || "")) return null;
+    if (refresh) await user.reload();
+    if (!user.emailVerified) return null;
+    const managed = await getManagedRole(user, refresh);
     if (managed) return managed;
-    const email = user?.email?.toLowerCase();
-    // Keep the existing test accounts and faculty sign-in working during migration.
+    const email = user.email.toLowerCase();
+    const token = await user.getIdTokenResult();
     if (email === "lgundersen28@students.stab.org") return "admin";
-    if (studentEmails.has(email)) return "student";
-    if (isSchoolAccount(user) && user.emailVerified &&
-        user.providerData.some(provider => provider.providerId === "google.com")) {
-        return adminEmails.has(email) ? "admin" : "teacher";
+    if (isSchoolAccount(user) && token.signInProvider === "google.com") {
+        if (adminEmails.has(email)) return "admin";
+        if (studentEmails.has(email)) return "student";
+        return "teacher";
     }
+    if (studentEmails.has(email)) return "student";
     return null;
 }
 
@@ -455,7 +456,7 @@ return w + ", " + m;
 
 // Delete every game document from Firestore in batches of up to 500.
 export const clearScores = async function() {
-if (await getManagedRole(auth.currentUser, true) !== "admin") throw new Error("Administrator access required.");
+if (await getRole(auth.currentUser, true) !== "admin") throw new Error("Administrator access required.");
 const snapshot = await getDocs(
 collection(db, "games")
 );

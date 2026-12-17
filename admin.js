@@ -1,4 +1,4 @@
-import { app, auth, db, getManagedRole } from "./script.js";
+import { app, auth, db, getRole } from "./script.js";
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js";
 import { getAuth, setPersistence, inMemoryPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
 import { doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
@@ -35,7 +35,7 @@ onAuthStateChanged(auth, async (user) => {
             verifyAccess.hidden = false;
             return;
         }
-        if (await getManagedRole(user, true) !== "admin") {
+        if (await getRole(user, true) !== "admin") {
             status.textContent = "Administrator access has not been enabled for your account.";
             return;
         }
@@ -88,7 +88,7 @@ form.addEventListener("submit", async (event) => {
     button.disabled = true;
     let approved = false;
     try {
-        if (await getManagedRole(auth.currentUser, true) !== "admin") throw new Error("Administrator access required.");
+        if (await getRole(auth.currentUser, true) !== "admin") throw new Error("Administrator access required.");
         status.textContent = "Approving school email…";
         await approveUser(email, role);
         approved = true;
