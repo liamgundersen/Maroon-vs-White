@@ -1,49 +1,23 @@
-import { app, auth, db, getRole } from "./script.js";
+import { app, auth, db } from "./script.js";
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js";
-import { getAuth, setPersistence, inMemoryPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
+import { getAuth, setPersistence, inMemoryPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
 import { doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
 
 const form = document.getElementById("inviteForm");
 const status = document.getElementById("inviteStatus");
 const button = document.getElementById("inviteButton");
-const verifyAccess = document.getElementById("verifyAccess");
 const studentDomain = /^[^@\s/]+@students\.stab\.org$/;
 const teacherDomain = /^[^@\s/]+@stab\.org$/;
 
-document.getElementById("verifyEmailLink").addEventListener("click", async (event) => {
-    event.preventDefault();
-    try {
-        if (!auth.currentUser) return;
-        await sendEmailVerification(auth.currentUser);
-        status.textContent = "Verification email sent. Open the link, then return here and refresh.";
-    } catch {
-        status.textContent = "Could not send verification email. Try again later.";
-    }
-});
-
-onAuthStateChanged(auth, async (user) => {
-    form.hidden = true;
-    verifyAccess.hidden = true;
-    try {
-        if (!user) {
-            window.location.replace("studentLogIn.html");
-            return;
-        }
-        await user.reload();
-        if (!user.emailVerified) {
-            status.textContent = "Verify your school email to access the admin page.";
-            verifyAccess.hidden = false;
-            return;
-        }
-        if (await getRole(user, true) !== "admin") {
-            status.textContent = "Administrator access has not been enabled for your account.";
-            return;
-        }
-        status.textContent = "";
-        form.hidden = false;
-    } catch (error) {
-        status.textContent = "Could not verify administrator access. Check Firebase permissions.";
-    }
+// Opening this page is unrestricted. Wait for Firebase Auth only when submitting.
+const authReady = new Promise(resolve => {
+    const unsubscribe = onAuthStateChanged(auth, () => {
+        unsubscribe();
+        resolve();
+    }, () => {
+        unsubscribe();
+        resolve();
+    });
 });
 
 async function approveUser(email, role) {
@@ -88,7 +62,7 @@ form.addEventListener("submit", async (event) => {
     button.disabled = true;
     let approved = false;
     try {
-        if (await getRole(auth.currentUser, true) !== "admin") throw new Error("Administrator access required.");
+        await authReady;
         status.textContent = "Approving school email…";
         await approveUser(email, role);
         approved = true;
@@ -101,7 +75,7 @@ form.addEventListener("submit", async (event) => {
     } catch (error) {
         status.textContent = approved
             ? "Email approved, but account setup or email delivery failed. Submit the same email and role again to retry. " + (error.code || "")
-            : (error.message || "Could not approve user.");
+            : (error.code === "permission-denied" ? "Firebase denied this operation. Check that you are signed in as an administrator and the updated rules are published." : error.message || "Could not approve user.");
     } finally {
         button.disabled = false;
     }

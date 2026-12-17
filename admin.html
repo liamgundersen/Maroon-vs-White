@@ -24,7 +24,7 @@
                 <p class="hero-title">Admin Page</p>
             </div>
 
-            <form id="inviteForm" hidden>
+            <form id="inviteForm">
                 <div class="schoolEmail">
                     <p class="hero-title"><label for="schoolEmail">Add User:</label></p>
                     <div class="form-controls">
@@ -41,8 +41,7 @@
                 </div>
                 <button class="submit-button" type="submit" id="inviteButton">Submit</button>
             </form>
-            <p id="inviteStatus" role="status" aria-live="polite">Checking administrator access…</p>
-            <p class="login-links" id="verifyAccess" hidden><a href="#verify-email" id="verifyEmailLink">Verify my school email</a></p>
+            <p id="inviteStatus" role="status" aria-live="polite"></p>
         </section>
     </main>
     <script type="module" src="admin.js"></script>
