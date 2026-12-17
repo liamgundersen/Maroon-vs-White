@@ -49,10 +49,10 @@ function isSchoolAccount(user) {
 }
 
 const rolePages = { student: "submitUpper.html", teacher: "logIn.html", admin: "logIn2.html" };
-const schoolEmailPattern = /^[^@\s/]+@(?:students\.)?stab\.org$/i;
+const emailPattern = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/i;
 
 export async function getManagedRole(user, refresh = false) {
-    if (!user || !schoolEmailPattern.test(user.email || "")) return null;
+    if (!user || !emailPattern.test(user.email || "")) return null;
     if (refresh) await user.reload();
     if (!user.emailVerified) return null;
     await user.getIdToken(refresh);
@@ -66,7 +66,7 @@ export async function getManagedRole(user, refresh = false) {
 // Every admin page and successful login uses this same role resolver.
 // Verified email is mandatory because self-signup is available on Spark.
 export async function getRole(user, refresh = false) {
-    if (!user || !schoolEmailPattern.test(user.email || "")) return null;
+    if (!user || !emailPattern.test(user.email || "")) return null;
     if (refresh) await user.reload();
     if (!user.emailVerified) return null;
     const managed = await getManagedRole(user, refresh);
@@ -89,12 +89,12 @@ async function isAllowedScoreUser(user, allowed = ["student", "teacher", "admin"
 
 async function routeUser(user) {
     const role = await getRole(user, true);
-    if (!role && user && schoolEmailPattern.test(user.email || "") && !user.emailVerified) {
+    if (!role && user && emailPattern.test(user.email || "") && !user.emailVerified) {
         try {
             await sendEmailVerification(user);
-            alert("Check your school inbox for a verification email, then log in again.");
+            alert("Check your inbox for a verification email, then log in again.");
         } catch (error) {
-            alert("Please verify your school email before logging in. Try again later if your verification email has not arrived.");
+            alert("Please verify your email before logging in. Try again later if your verification email has not arrived.");
         }
         await signOut(auth);
         return;
@@ -192,15 +192,15 @@ window.loginWithGoogle = loginWithGoogle;
 
 export const loginWithStudentPassword = async (email, password) => {
     const normalizedEmail = email.trim().toLowerCase();
-    if (!schoolEmailPattern.test(normalizedEmail)) {
-        alert("Please enter your school email.");
+    if (!emailPattern.test(normalizedEmail)) {
+        alert("Please enter your email.");
         return;
     }
     try {
         const result = await signInWithEmailAndPassword(auth, normalizedEmail, password);
         await routeUser(result.user);
     } catch (error) {
-        console.error("School login failed:", error);
+        console.error("Login failed:", error);
         alert("Login failed. Check your email and password, or ask an administrator for access.");
     }
 };
@@ -208,13 +208,13 @@ window.loginWithStudentPassword = loginWithStudentPassword;
 
 window.resetSchoolPassword = async (email) => {
     const normalizedEmail = email.trim().toLowerCase();
-    if (!schoolEmailPattern.test(normalizedEmail)) {
-        alert("Enter your school email first.");
+    if (!emailPattern.test(normalizedEmail)) {
+        alert("Enter your email first.");
         return;
     }
     try {
         await sendPasswordResetEmail(auth, normalizedEmail);
-        alert("If an account exists, check your school inbox for a password link.");
+        alert("If an account exists, check your inbox for a password link.");
     } catch (error) {
         console.error("Password reset failed:", error.code);
         alert("Could not request a password link. Please contact an administrator.");
@@ -238,7 +238,7 @@ export const checkLogin = (allowed = ["student", "teacher", "admin"]) => {
 // Save both teams' scores in the games collection with the event name, grade, and category.
 // Use Field for Field Day scores and Upper for Upper School scores.
 export const addFieldScore = async function(white, maroon, event, grade) {
-if (!(await isAllowedScoreUser(auth.currentUser, ["teacher", "admin"]))) throw new Error("Sign in with an allowed school account first.");
+if (!(await isAllowedScoreUser(auth.currentUser, ["teacher", "admin"]))) throw new Error("Sign in with an authorized account first.");
 const docRef = await addDoc(collection(db, "games"), {
 white: white,
 maroon: maroon,
@@ -253,7 +253,7 @@ await updateDoc(doc(db, "total", "White"), { score: increment(white) });
 };
 
 export const addUpperScore = async function(white, maroon, event, grade) {
-if (!(await isAllowedScoreUser(auth.currentUser))) throw new Error("Sign in with an allowed school account first.");
+if (!(await isAllowedScoreUser(auth.currentUser))) throw new Error("Sign in with an authorized account first.");
 const docRef = await addDoc(collection(db, "games"), {
 white: white,
 maroon: maroon,
@@ -270,7 +270,7 @@ await updateDoc(doc(db, "total", "White"), { score: increment(white) });
 
 // Save the event name in FieldEvents or UpperEvents, then reload the event dropdowns.
 export const addFieldEvent = async function(event) {
-if (!(await isAllowedScoreUser(auth.currentUser, ["teacher", "admin"]))) throw new Error("Sign in with an allowed school account first.");
+if (!(await isAllowedScoreUser(auth.currentUser, ["teacher", "admin"]))) throw new Error("Sign in with an authorized account first.");
 const docRef = await addDoc(collection(db, "FieldEvents"), {
 event: event
 });
@@ -280,7 +280,7 @@ await loadEvents();
 };
 
 export const addUpperEvent = async function(event) {
-if (!(await isAllowedScoreUser(auth.currentUser))) throw new Error("Sign in with an allowed school account first.");
+if (!(await isAllowedScoreUser(auth.currentUser))) throw new Error("Sign in with an authorized account first.");
 const docRef = await addDoc(collection(db, "UpperEvents"), {
 event: event
 });

@@ -6,8 +6,7 @@ import { doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.0.0/f
 const form = document.getElementById("inviteForm");
 const status = document.getElementById("inviteStatus");
 const button = document.getElementById("inviteButton");
-const studentDomain = /^[^@\s/]+@students\.stab\.org$/;
-const teacherDomain = /^[^@\s/]+@stab\.org$/;
+const emailPattern = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/i;
 
 // Opening this page is unrestricted. Wait for Firebase Auth only when submitting.
 const authReady = new Promise(resolve => {
@@ -53,17 +52,15 @@ form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const email = document.getElementById("schoolEmail").value.trim().toLowerCase();
     const role = document.getElementById("userRole").value;
-    if (email.length > 254 || !["student", "teacher", "admin"].includes(role) ||
-        !(role === "student" ? studentDomain.test(email) : role === "teacher" ? teacherDomain.test(email) :
-            studentDomain.test(email) || teacherDomain.test(email))) {
-        status.textContent = "Use a student school email for students, faculty email for teachers, or either for admins.";
+    if (email.length > 254 || !["student", "teacher", "admin"].includes(role) || !emailPattern.test(email)) {
+        status.textContent = "Enter a valid email address and select a role.";
         return;
     }
     button.disabled = true;
     let approved = false;
     try {
         await authReady;
-        status.textContent = "Approving school email…";
+        status.textContent = "Approving email…";
         await approveUser(email, role);
         approved = true;
         status.textContent = "Preparing account…";

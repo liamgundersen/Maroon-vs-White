@@ -1,39 +1,39 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function verifiedSchoolUser() {
+    function verifiedEmailUser() {
       return request.auth != null &&
         request.auth.token.email_verified == true &&
-        request.auth.token.email.lower().matches('^[^@ /]+@(students[.])?stab[.]org$');
+        request.auth.token.email.lower().matches('^[^@ /]+@[^@ /]+[.][^@ /]+$');
     }
-    function schoolEmail() {
+    function accountEmail() {
       return request.auth.token.email.lower();
     }
     function rolePath() {
-      let email = schoolEmail();
+      let email = accountEmail();
       return /databases/$(database)/documents/mvwAccess/$(email);
     }
     function managedRole(role) {
-      return verifiedSchoolUser() && exists(rolePath()) && get(rolePath()).data.role == role;
+      return verifiedEmailUser() && exists(rolePath()) && get(rolePath()).data.role == role;
     }
     function legacyAdmin() {
-      return verifiedSchoolUser() && !exists(rolePath()) &&
-        (schoolEmail() == 'lgundersen28@students.stab.org' ||
-         (schoolEmail() in ['mvw-admin-9f3a@stab.org', 'mvw-admin-7c2e@stab.org'] &&
+      return verifiedEmailUser() && !exists(rolePath()) &&
+        (accountEmail() == 'lgundersen28@students.stab.org' ||
+         (accountEmail() in ['mvw-admin-9f3a@stab.org', 'mvw-admin-7c2e@stab.org'] &&
           request.auth.token.firebase.sign_in_provider == 'google.com'));
     }
     function isAdmin() {
       return managedRole('admin') || legacyAdmin();
     }
     function legacyFaculty() {
-      return verifiedSchoolUser() && !exists(rolePath()) &&
+      return verifiedEmailUser() && !exists(rolePath()) &&
         request.auth.token.firebase.sign_in_provider == 'google.com' &&
-        schoolEmail().matches('^[^@ /]+@stab[.]org$') &&
-        !(schoolEmail() in ['mvw-student-4b1f@stab.org', 'mvw-student-8d6c@stab.org']);
+        accountEmail().matches('^[^@ /]+@stab[.]org$') &&
+        !(accountEmail() in ['mvw-student-4b1f@stab.org', 'mvw-student-8d6c@stab.org']);
     }
     function legacyStudent() {
-      return verifiedSchoolUser() && !exists(rolePath()) &&
-        schoolEmail() in ['lgundersen28@students.stab.org', 'gbrowne28@students.stab.org',
+      return verifiedEmailUser() && !exists(rolePath()) &&
+        accountEmail() in ['lgundersen28@students.stab.org', 'gbrowne28@students.stab.org',
           'mvw-student-4b1f@stab.org', 'mvw-student-8d6c@stab.org'];
     }
     function canField() {
@@ -43,14 +43,13 @@ service cloud.firestore {
       return canField() || managedRole('student') || legacyStudent();
     }
     match /mvwAccess/{email} {
-      allow get: if verifiedSchoolUser() && (schoolEmail() == email || isAdmin());
+      allow get: if verifiedEmailUser() && (accountEmail() == email || isAdmin());
       allow list: if isAdmin();
       allow create: if isAdmin() &&
         email.size() <= 254 && email == email.lower() &&
+        email.matches('^[^@ /]+@[^@ /]+[.][^@ /]+$') &&
         request.resource.data.keys().hasOnly(['role']) &&
-        ((request.resource.data.role == 'student' && email.matches('^[^@ /]+@students[.]stab[.]org$')) ||
-         (request.resource.data.role == 'teacher' && email.matches('^[^@ /]+@stab[.]org$')) ||
-         (request.resource.data.role == 'admin' && email.matches('^[^@ /]+@(students[.])?stab[.]org$')));
+        request.resource.data.role in ['student', 'teacher', 'admin'];
       // Future role changes/revocations should use a deliberately designed flow.
       allow update, delete: if false;
     }
