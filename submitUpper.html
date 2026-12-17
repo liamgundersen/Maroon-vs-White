@@ -97,15 +97,15 @@
         </section>
     </main>
 
-    <script type="module" src="script.js"></script>
+    <script type="module" src="script.js?v=20261217b"></script>
     <script type="module">
-    import {loadEvents} from './script.js';
+    import {loadEvents} from './script.js?v=20261217b';
     window.loadEvents = loadEvents;
 
     loadEvents();
   </script>
     <script type="module">
-        import { checkLogin } from "./script.js";
+        import { checkLogin } from "./script.js?v=20261217b";
         checkLogin(["student","teacher","admin"]);
     </script>
 </body>
