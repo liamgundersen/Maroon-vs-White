@@ -24,24 +24,26 @@
                 <p class="hero-title">Admin Page</p>
             </div>
 
-            <div class="schoolEmail">
-                <p class="hero-title">Add Student:</p>
-
-                <div class="form-controls">
-                    <input
-                        type="email"
-                        id="schoolEmail"
-                        placeholder="Enter student's email"
-                    >
+            <form id="inviteForm" hidden>
+                <div class="schoolEmail">
+                    <p class="hero-title"><label for="schoolEmail">Add User:</label></p>
+                    <div class="form-controls">
+                        <input type="email" id="schoolEmail" placeholder="Enter school email" autocomplete="off" required>
+                    </div>
                 </div>
-            </div>
-
-            </div>
-
-            <button class="submit-button" type="button">
-                Submit
-            </button>
+                <div class="form-controls">
+                    <label for="userRole">Role:</label>
+                    <select id="userRole" required>
+                        <option value="student">Student</option>
+                        <option value="teacher">Teacher</option>
+                        <option value="admin">Admin</option>
+                    </select>
+                </div>
+                <button class="submit-button" type="submit" id="inviteButton">Submit</button>
+            </form>
+            <p id="inviteStatus" role="status" aria-live="polite">Checking administrator access…</p>
         </section>
     </main>
+    <script type="module" src="admin.js"></script>
 </body>
 </html>

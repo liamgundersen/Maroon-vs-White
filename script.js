@@ -12,7 +12,7 @@ increment,
 getDoc
 } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
 // Import needed Firebase Auth functions
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInWithCredential, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInWithCredential, signInWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
 
 const firebaseConfig = {
 apiKey: "AIzaSyDFEWpNMbfX3NLZGEA96uIW6w5NQeYQCSQ",
@@ -27,6 +27,7 @@ measurementId: "G-8DYK8NDFRZ"
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
+export { app, auth };
 
 // Replace these four placeholder addresses when the actual accounts are chosen.
 const studentEmails = new Set([
@@ -46,22 +47,44 @@ function isSchoolAccount(user) {
     return user?.email?.toLowerCase().endsWith("@stab.org") === true;
 }
 
-function isAllowedScoreUser(user) {
+const rolePages = { student: "submitUpper.html", teacher: "logIn.html", admin: "logIn2.html" };
+const schoolEmailPattern = /^[^@\s]+@(?:students\.)?stab\.org$/i;
+
+export async function getManagedRole(user, refresh = false) {
+    if (!user || !schoolEmailPattern.test(user.email || "")) return null;
+    const { claims } = await user.getIdTokenResult(refresh);
+    return Object.hasOwn(rolePages, claims.mvwRole) ? claims.mvwRole : null;
+}
+
+async function getRole(user, refresh = false) {
+    const managed = await getManagedRole(user, refresh);
+    if (managed) return managed;
     const email = user?.email?.toLowerCase();
-    return studentEmails.has(email) ||
-        (isSchoolAccount(user) && user.providerData.some(provider => provider.providerId === "google.com"));
+    // Keep the existing test accounts and faculty sign-in working during migration.
+    if (email === "lgundersen28@students.stab.org") return "admin";
+    if (studentEmails.has(email)) return "student";
+    if (isSchoolAccount(user) && user.emailVerified &&
+        user.providerData.some(provider => provider.providerId === "google.com")) {
+        return adminEmails.has(email) ? "admin" : "teacher";
+    }
+    return null;
+}
+
+async function isAllowedScoreUser(user, allowed = ["student", "teacher", "admin"]) {
+    return allowed.includes(await getRole(user));
+}
+
+async function routeUser(user) {
+    const role = await getRole(user, true);
+    if (!role) {
+        await signOut(auth);
+        throw new Error("This account has not been authorized to sign in.");
+    }
+    window.location.replace(rolePages[role]);
 }
 
 async function routeGoogleUser(user) {
-    if (!isSchoolAccount(user)) {
-        await signOut(auth);
-        alert("Please sign in with your @stab.org Google account.");
-        window.location.replace("studentLogIn.html");
-        return;
-    }
-
-    const email = user.email.toLowerCase();
-    window.location.replace(adminEmails.has(email) ? "logIn2.html" : "logIn.html");
+    await routeUser(user);
 }
 
 function startGoogleLoginRedirect() {
@@ -146,40 +169,53 @@ window.loginWithGoogle = loginWithGoogle;
 
 export const loginWithStudentPassword = async (email, password) => {
     const normalizedEmail = email.trim().toLowerCase();
-    if (!studentEmails.has(normalizedEmail)) {
-        alert("This student email is not allowed to sign in.");
+    if (!schoolEmailPattern.test(normalizedEmail)) {
+        alert("Please enter your school email.");
         return;
     }
-
     try {
         const result = await signInWithEmailAndPassword(auth, normalizedEmail, password);
-        if (!studentEmails.has(result.user.email?.toLowerCase())) {
-            await signOut(auth);
-            throw new Error("This student email is not allowed to sign in.");
-        }
-        window.location.href = normalizedEmail === "lgundersen28@students.stab.org"
-            ? "logIn2.html"
-            : "submitUpper.html";
+        await routeUser(result.user);
     } catch (error) {
-        console.error("Student login failed:", error);
-        alert(`Student login failed: ${error.message}`);
+        console.error("School login failed:", error);
+        alert("Login failed. Check your email and password, or ask an administrator for access.");
     }
 };
 window.loginWithStudentPassword = loginWithStudentPassword;
 
-export const checkLogin = () => {
-    onAuthStateChanged(auth, (user) => {
-        if (!isAllowedScoreUser(user)) {
-            window.location.href = "index.html";
+window.resetSchoolPassword = async (email) => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!schoolEmailPattern.test(normalizedEmail)) {
+        alert("Enter your school email first.");
+        return;
+    }
+    try {
+        await sendPasswordResetEmail(auth, normalizedEmail);
+        alert("If an account exists, check your school inbox for a password link.");
+    } catch (error) {
+        console.error("Password reset failed:", error.code);
+        alert("Could not request a password link. Please contact an administrator.");
+    }
+};
+
+export const checkLogin = (allowed = ["student", "teacher", "admin"]) => {
+    onAuthStateChanged(auth, async (user) => {
+        try {
+            const role = await getRole(user, true);
+            if (!allowed.includes(role)) {
+                window.location.replace(role ? rolePages[role] : "studentLogIn.html");
+            }
+        } catch (error) {
+            console.error("Access check failed:", error);
+            window.location.replace("studentLogIn.html");
         }
     });
 };
 
-
 // Save both teams' scores in the games collection with the event name, grade, and category.
 // Use Field for Field Day scores and Upper for Upper School scores.
 export const addFieldScore = async function(white, maroon, event, grade) {
-if (!isAllowedScoreUser(auth.currentUser)) throw new Error("Sign in with an allowed school account first.");
+if (!(await isAllowedScoreUser(auth.currentUser, ["teacher", "admin"]))) throw new Error("Sign in with an allowed school account first.");
 const docRef = await addDoc(collection(db, "games"), {
 white: white,
 maroon: maroon,
@@ -194,7 +230,7 @@ await updateDoc(doc(db, "total", "White"), { score: increment(white) });
 };
 
 export const addUpperScore = async function(white, maroon, event, grade) {
-if (!isAllowedScoreUser(auth.currentUser)) throw new Error("Sign in with an allowed school account first.");
+if (!(await isAllowedScoreUser(auth.currentUser))) throw new Error("Sign in with an allowed school account first.");
 const docRef = await addDoc(collection(db, "games"), {
 white: white,
 maroon: maroon,
@@ -211,7 +247,7 @@ await updateDoc(doc(db, "total", "White"), { score: increment(white) });
 
 // Save the event name in FieldEvents or UpperEvents, then reload the event dropdowns.
 export const addFieldEvent = async function(event) {
-if (!isAllowedScoreUser(auth.currentUser)) throw new Error("Sign in with an allowed school account first.");
+if (!(await isAllowedScoreUser(auth.currentUser, ["teacher", "admin"]))) throw new Error("Sign in with an allowed school account first.");
 const docRef = await addDoc(collection(db, "FieldEvents"), {
 event: event
 });
@@ -221,7 +257,7 @@ await loadEvents();
 };
 
 export const addUpperEvent = async function(event) {
-if (!isAllowedScoreUser(auth.currentUser)) throw new Error("Sign in with an allowed school account first.");
+if (!(await isAllowedScoreUser(auth.currentUser))) throw new Error("Sign in with an allowed school account first.");
 const docRef = await addDoc(collection(db, "UpperEvents"), {
 event: event
 });
