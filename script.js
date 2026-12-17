@@ -214,7 +214,6 @@ window.resetSchoolPassword = async (email) => {
     }
     try {
         await sendPasswordResetEmail(auth, normalizedEmail);
-        alert("If an account exists, check your inbox for a password link.");
     } catch (error) {
         console.error("Password reset failed:", error.code);
         alert("Could not request a password link. Please contact an administrator.");

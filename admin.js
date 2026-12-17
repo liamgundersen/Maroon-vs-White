@@ -1,4 +1,4 @@
-import { app, auth, db } from "./script.js?v=20261217b";
+import { app, auth, db } from "./script.js?v=20261217d";
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js";
 import { getAuth, setPersistence, inMemoryPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
 import { doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
@@ -56,7 +56,6 @@ form.addEventListener("submit", async (event) => {
         return;
     }
     button.disabled = true;
-    button.textContent = "Submitting…";
     let approved = false;
     try {
         await authReady;
@@ -71,6 +70,5 @@ form.addEventListener("submit", async (event) => {
             : (error.code === "permission-denied" ? "Firebase denied this operation. Check that you are signed in as an administrator and the updated rules are published." : error.message || "Could not approve user."));
     } finally {
         button.disabled = false;
-        button.textContent = "Submit";
     }
 });
