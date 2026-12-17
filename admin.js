@@ -4,7 +4,6 @@ import { getAuth, setPersistence, inMemoryPersistence, onAuthStateChanged, creat
 import { doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
 
 const form = document.getElementById("inviteForm");
-const status = document.getElementById("inviteStatus");
 const button = document.getElementById("inviteButton");
 const emailPattern = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/i;
 
@@ -53,27 +52,25 @@ form.addEventListener("submit", async (event) => {
     const email = document.getElementById("schoolEmail").value.trim().toLowerCase();
     const role = document.getElementById("userRole").value;
     if (email.length > 254 || !["student", "teacher", "admin"].includes(role) || !emailPattern.test(email)) {
-        status.textContent = "Enter a valid email address and select a role.";
+        alert("Enter a valid email address and select a role.");
         return;
     }
     button.disabled = true;
+    button.textContent = "Submitting…";
     let approved = false;
     try {
         await authReady;
-        status.textContent = "Approving email…";
         await approveUser(email, role);
         approved = true;
-        status.textContent = "Preparing account…";
         await createPasswordAccount(email);
-        status.textContent = "Sending password setup email…";
         await sendPasswordResetEmail(auth, email);
-        status.textContent = "Password setup email requested for " + email + " (" + role + ").";
         form.reset();
     } catch (error) {
-        status.textContent = approved
+        alert(approved
             ? "Email approved, but account setup or email delivery failed. Submit the same email and role again to retry. " + (error.code || "")
-            : (error.code === "permission-denied" ? "Firebase denied this operation. Check that you are signed in as an administrator and the updated rules are published." : error.message || "Could not approve user.");
+            : (error.code === "permission-denied" ? "Firebase denied this operation. Check that you are signed in as an administrator and the updated rules are published." : error.message || "Could not approve user."));
     } finally {
         button.disabled = false;
+        button.textContent = "Submit";
     }
 });
