@@ -1,4 +1,4 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js";
+import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js";
 
 import {
 getFirestore,
@@ -10,10 +10,11 @@ updateDoc,
 doc,
 increment,
 getDoc,
-getDocFromServer
+getDocFromServer,
+runTransaction
 } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
 // Import needed Firebase Auth functions
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInWithCredential, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInWithCredential, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, setPersistence, inMemoryPersistence, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js";
 
 const firebaseConfig = {
 apiKey: "AIzaSyDFEWpNMbfX3NLZGEA96uIW6w5NQeYQCSQ",
@@ -28,222 +29,11 @@ measurementId: "G-8DYK8NDFRZ"
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
-export { app, auth, db };
-
-// Replace these four placeholder addresses when the actual accounts are chosen.
-const studentEmails = new Set([
-    "mvw-student-4b1f@stab.org",
-    "mvw-student-8d6c@stab.org",
-    "lgundersen28@students.stab.org",
-    "gbrowne28@students.stab.org"
-]);
-const adminEmails = new Set([
-    "mvw-admin-9f3a@stab.org",
-    "mvw-admin-7c2e@stab.org"
-]);
-const googleWebClientId = "773646826573-4rjnrhi63q9oktso80j5idjj4b3qbqse.apps.googleusercontent.com";
-const googleLoginRequestKey = "maroon-white-google-login";
-
-function isSchoolAccount(user) {
-    return user?.email?.toLowerCase().endsWith("@stab.org") === true;
-}
-
-const rolePages = { student: "submitUpper.html", teacher: "logIn.html", admin: "logIn2.html" };
-const emailPattern = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/i;
-
-export async function getManagedRole(user, refresh = false) {
-    if (!user || !emailPattern.test(user.email || "")) return null;
-    if (refresh) await user.reload();
-    await user.getIdToken(refresh);
-    let snapshot;
-    try {
-        snapshot = await getDocFromServer(doc(db, "mvwAccess", user.email.toLowerCase()));
-    } catch (error) {
-        // Unverified legacy accounts have no UID binding and must verify ownership.
-        if (!user.emailVerified && error.code === "permission-denied") return null;
-        throw error;
-    }
-    if (!snapshot.exists()) return null;
-    const { role, uid } = snapshot.data();
-    if (uid !== undefined && uid !== user.uid) throw new Error("Account UID does not match the invitation.");
-    if (uid === undefined && !user.emailVerified) return null;
-    if (!Object.hasOwn(rolePages, role)) throw new Error("Invalid account role.");
-    return role;
-}
-
-// New invitations are bound to the Auth UID; legacy email-only roles still require verification.
-export async function getRole(user, refresh = false) {
-    if (!user || !emailPattern.test(user.email || "")) return null;
-    const managed = await getManagedRole(user, refresh);
-    if (managed) return managed;
-    if (!user.emailVerified) return null;
-    const email = user.email.toLowerCase();
-    const token = await user.getIdTokenResult();
-    if (email === "lgundersen28@students.stab.org") return "admin";
-    if (isSchoolAccount(user) && token.signInProvider === "google.com") {
-        if (adminEmails.has(email)) return "admin";
-        if (studentEmails.has(email)) return "student";
-        return "teacher";
-    }
-    if (studentEmails.has(email)) return "student";
-    return null;
-}
-
-async function isAllowedScoreUser(user, allowed = ["student", "teacher", "admin"]) {
-    return allowed.includes(await getRole(user));
-}
-
-async function routeUser(user) {
-    const role = await getRole(user, true);
-    if (!role && user && emailPattern.test(user.email || "") && !user.emailVerified) {
-        try {
-            await sendEmailVerification(user);
-            alert("Check your inbox for a verification email, then log in again.");
-        } catch (error) {
-            alert("Please verify your email before logging in. Try again later if your verification email has not arrived.");
-        }
-        await signOut(auth);
-        return;
-    }
-    if (!role) {
-        await signOut(auth);
-        throw new Error("This account has not been authorized to sign in.");
-    }
-    window.location.replace(rolePages[role]);
-}
-
-async function routeGoogleUser(user) {
-    await routeUser(user);
-}
-
-function startGoogleLoginRedirect() {
-    const state = crypto.randomUUID();
-    const nonce = crypto.randomUUID();
-    sessionStorage.setItem(googleLoginRequestKey, JSON.stringify({ state, nonce }));
-
-    const googleUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-    googleUrl.search = new URLSearchParams({
-        client_id: googleWebClientId,
-        redirect_uri: new URL("./", window.location.href).href,
-        response_type: "id_token",
-        scope: "openid email profile",
-        prompt: "select_account",
-        hd: "stab.org",
-        state,
-        nonce
-    });
-    window.location.assign(googleUrl.href);
-}
-
-async function finishGoogleLoginRedirect() {
-    const response = new URLSearchParams(window.location.hash.slice(1));
-    if (!response.has("id_token") && !response.has("error")) {
-        return;
-    }
-
-    history.replaceState(history.state, "", window.location.pathname + window.location.search);
-
-    try {
-        const savedRequest = sessionStorage.getItem(googleLoginRequestKey);
-        sessionStorage.removeItem(googleLoginRequestKey);
-        const request = JSON.parse(savedRequest);
-        if (!request || response.get("state") !== request.state) {
-            throw new Error("Google sign-in could not be matched to this tab. Please try again.");
-        }
-
-        const idToken = response.get("id_token");
-        if (response.has("error") || !idToken) {
-            throw new Error("Google sign-in did not complete. Please try again.");
-        }
-
-        const payload = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-        const claims = JSON.parse(atob(payload));
-        if (claims.nonce !== request.nonce || claims.aud !== googleWebClientId) {
-            throw new Error("Google sign-in could not be verified. Please try again.");
-        }
-
-        const result = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
-        await routeGoogleUser(result.user);
-    } catch (error) {
-        console.error("Login failed:", error);
-        alert(`Login failed: ${error.code || error.message}`);
-        window.location.replace("studentLogIn.html");
-    }
-}
-
-if (window.location.hash) {
-    void finishGoogleLoginRedirect();
-}
-
-export const loginWithGoogle = async () => {
-    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    if (isIOS) {
-        startGoogleLoginRedirect();
-        return;
-    }
-
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account", hd: "stab.org" });
-
-    try {
-        const result = await signInWithPopup(auth, provider);
-        await routeGoogleUser(result.user);
-    } catch (error) {
-        console.error("Login failed:", error);
-        alert(`Login failed: ${error.code || error.message}`);
-    }
-};
-window.loginWithGoogle = loginWithGoogle;
-
-export const loginWithStudentPassword = async (email, password) => {
-    const normalizedEmail = email.trim().toLowerCase();
-    if (!emailPattern.test(normalizedEmail)) {
-        alert("Please enter your email.");
-        return;
-    }
-    try {
-        const result = await signInWithEmailAndPassword(auth, normalizedEmail, password);
-        await routeUser(result.user);
-    } catch (error) {
-        console.error("Login failed:", error);
-        alert("Login failed. Check your email and password, or ask an administrator for access.");
-    }
-};
-window.loginWithStudentPassword = loginWithStudentPassword;
-
-window.resetSchoolPassword = async (email) => {
-    const normalizedEmail = email.trim().toLowerCase();
-    if (!emailPattern.test(normalizedEmail)) {
-        alert("Enter your email first.");
-        return;
-    }
-    try {
-        await sendPasswordResetEmail(auth, normalizedEmail);
-    } catch (error) {
-        console.error("Password reset failed:", error.code);
-        alert("Could not request a password link. Please contact an administrator.");
-    }
-};
-
-export const checkLogin = (allowed = ["student", "teacher", "admin"]) => {
-    onAuthStateChanged(auth, async (user) => {
-        try {
-            const role = await getRole(user, true);
-            if (!allowed.includes(role)) {
-                window.location.replace(role ? rolePages[role] : "studentLogIn.html");
-            }
-        } catch (error) {
-            console.error("Access check failed:", error);
-            window.location.replace("studentLogIn.html");
-        }
-    });
-};
 
 // Save both teams' scores in the games collection with the event name, grade, and category.
 // Use Field for Field Day scores and Upper for Upper School scores.
 export const addFieldScore = async function(white, maroon, event, grade) {
-if (!(await isAllowedScoreUser(auth.currentUser, ["teacher", "admin"]))) throw new Error("Sign in with an authorized account first.");
+if (!["teacher", "admin"].includes(await getRole(auth.currentUser))) throw new Error("Sign in with an authorized account first.");
 const docRef = await addDoc(collection(db, "games"), {
 white: white,
 maroon: maroon,
@@ -258,7 +48,7 @@ await updateDoc(doc(db, "total", "White"), { score: increment(white) });
 };
 
 export const addUpperScore = async function(white, maroon, event, grade) {
-if (!(await isAllowedScoreUser(auth.currentUser))) throw new Error("Sign in with an authorized account first.");
+if (!(await getRole(auth.currentUser))) throw new Error("Sign in with an authorized account first.");
 const docRef = await addDoc(collection(db, "games"), {
 white: white,
 maroon: maroon,
@@ -275,7 +65,7 @@ await updateDoc(doc(db, "total", "White"), { score: increment(white) });
 
 // Save the event name in FieldEvents or UpperEvents, then reload the event dropdowns.
 export const addFieldEvent = async function(event) {
-if (!(await isAllowedScoreUser(auth.currentUser, ["teacher", "admin"]))) throw new Error("Sign in with an authorized account first.");
+if (!["teacher", "admin"].includes(await getRole(auth.currentUser))) throw new Error("Sign in with an authorized account first.");
 const docRef = await addDoc(collection(db, "FieldEvents"), {
 event: event
 });
@@ -285,7 +75,7 @@ await loadEvents();
 };
 
 export const addUpperEvent = async function(event) {
-if (!(await isAllowedScoreUser(auth.currentUser))) throw new Error("Sign in with an authorized account first.");
+if (!(await getRole(auth.currentUser))) throw new Error("Sign in with an authorized account first.");
 const docRef = await addDoc(collection(db, "UpperEvents"), {
 event: event
 });
@@ -479,7 +269,7 @@ for (let i = 0; i < snapshot.docs.length; i += 500) {
 };
 
 // Reload the Field Day and Upper School dropdowns with their saved event names.
-const loadEvents = async function() {
+export const loadEvents = async function() {
 const fieldSnapshot = await getFieldEvents();
 const upperSnapshot = await getUpperEvents();
 
@@ -922,3 +712,207 @@ window.location.href='index.html'
 });
 };
 
+
+// Account login and administration
+const studentEmails = [
+    "mvw-student-4b1f@stab.org",
+    "mvw-student-8d6c@stab.org",
+    "lgundersen28@students.stab.org",
+    "gbrowne28@students.stab.org"
+];
+const adminEmails = [
+    "mvw-admin-9f3a@stab.org",
+    "mvw-admin-7c2e@stab.org"
+];
+const rolePages = { student: "submitUpper.html", teacher: "logIn.html", admin: "logIn2.html" };
+const emailPattern = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/i;
+const googleWebClientId = "773646826573-4rjnrhi63q9oktso80j5idjj4b3qbqse.apps.googleusercontent.com";
+
+// Find the account's role in Firestore or use the original school logins.
+export async function getRole(user, refresh = false) {
+    if (!user || !emailPattern.test(user.email || "")) return null;
+    if (refresh) await user.reload();
+    await user.getIdToken(refresh);
+    const email = user.email.toLowerCase();
+    const snapshot = await getDocFromServer(doc(db, "mvwAccess", email)).catch(error => {
+        if (!user.emailVerified && error.code === "permission-denied") return null;
+        throw error;
+    });
+
+    if (snapshot?.exists()) {
+        const { role, uid } = snapshot.data();
+        if (uid !== undefined && uid !== user.uid) throw new Error("Account UID does not match the invitation.");
+        if (uid === undefined && !user.emailVerified) return null;
+        if (!Object.hasOwn(rolePages, role)) throw new Error("Invalid account role.");
+        return role;
+    }
+
+    if (!user.emailVerified) return null;
+    if (email === "lgundersen28@students.stab.org") return "admin";
+    if (studentEmails.includes(email)) return "student";
+    if (email.endsWith("@stab.org") && (await user.getIdTokenResult()).signInProvider === "google.com") {
+        return adminEmails.includes(email) ? "admin" : "teacher";
+    }
+    return null;
+}
+
+// Send the user to the correct page after signing in.
+async function routeUser(user) {
+    const role = await getRole(user, true);
+    if (role) {
+        window.location.replace(rolePages[role]);
+        return;
+    }
+    if (user && emailPattern.test(user.email || "") && !user.emailVerified) {
+        await sendEmailVerification(user)
+            .then(() => alert("Check your inbox for a verification email, then log in again."))
+            .catch(() => alert("Please verify your email before logging in. Try again later if the email has not arrived."));
+        await signOut(auth);
+        return;
+    }
+    await signOut(auth);
+    throw new Error("This account has not been authorized to sign in.");
+}
+
+// Use a full-page Google login on iPhones and iPads.
+function startGoogleLoginRedirect() {
+    const state = crypto.randomUUID();
+    const nonce = crypto.randomUUID();
+    sessionStorage.setItem("maroon-white-google-login", JSON.stringify({ state, nonce }));
+    const googleUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    googleUrl.search = new URLSearchParams({
+        client_id: googleWebClientId,
+        redirect_uri: new URL("./", window.location.href).href,
+        response_type: "id_token",
+        scope: "openid email profile",
+        prompt: "select_account",
+        hd: "stab.org",
+        state,
+        nonce
+    });
+    window.location.assign(googleUrl.href);
+}
+
+// Finish the Google login when the user returns.
+async function finishGoogleLoginRedirect() {
+    const response = new URLSearchParams(window.location.hash.slice(1));
+    if (!response.has("id_token") && !response.has("error")) return;
+    history.replaceState(history.state, "", window.location.pathname + window.location.search);
+    const request = JSON.parse(sessionStorage.getItem("maroon-white-google-login"));
+    sessionStorage.removeItem("maroon-white-google-login");
+    if (!request || response.get("state") !== request.state) throw new Error("Google sign-in could not be matched to this tab. Please try again.");
+    const idToken = response.get("id_token");
+    if (response.has("error") || !idToken) throw new Error("Google sign-in did not complete. Please try again.");
+    const claims = JSON.parse(atob(idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    if (claims.nonce !== request.nonce || claims.aud !== googleWebClientId) throw new Error("Google sign-in could not be verified. Please try again.");
+    await routeUser((await signInWithCredential(auth, GoogleAuthProvider.credential(idToken))).user);
+}
+
+// Sign in with Google.
+export const loginWithGoogle = async () => {
+    if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+        startGoogleLoginRedirect();
+        return;
+    }
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account", hd: "stab.org" });
+    await signInWithPopup(auth, provider)
+        .then(result => routeUser(result.user))
+        .catch(error => alert("Login failed: " + (error.code || error.message)));
+};
+window.loginWithGoogle = loginWithGoogle;
+
+// Sign in using an email and password.
+export const loginWithStudentPassword = async (email, password) => {
+    email = email.trim().toLowerCase();
+    if (!emailPattern.test(email)) {
+        alert("Please enter your email.");
+        return;
+    }
+    await signInWithEmailAndPassword(auth, email, password)
+        .then(result => routeUser(result.user))
+        .catch(() => alert("Login failed. Check your email and password, or ask an administrator for access."));
+};
+window.loginWithStudentPassword = loginWithStudentPassword;
+
+// Send the password reset link.
+window.resetSchoolPassword = async (email) => {
+    email = email.trim().toLowerCase();
+    if (!emailPattern.test(email)) {
+        alert("Enter your email first.");
+        return;
+    }
+    await sendPasswordResetEmail(auth, email)
+        .catch(() => alert("Could not request a password link. Please contact an administrator."));
+};
+
+// Check which pages a logged-in user can open.
+export const checkLogin = (allowed = ["student", "teacher", "admin"]) => {
+    onAuthStateChanged(auth, async (user) => {
+        const role = await getRole(user, true).catch(() => null);
+        if (!allowed.includes(role)) window.location.replace(rolePages[role] || "studentLogIn.html");
+    });
+};
+
+// Create an account, save its role and UID, and send the password setup link.
+async function addUser(email, role) {
+    email = email.trim().toLowerCase();
+    if (email.length > 254 || !Object.hasOwn(rolePages, role) || !emailPattern.test(email)) {
+        throw new Error("Enter a valid email address and select a role.");
+    }
+
+    await new Promise((resolve, reject) => {
+        const unsubscribe = onAuthStateChanged(auth, () => {
+            unsubscribe();
+            resolve();
+        }, reject);
+    });
+
+    const ref = doc(db, "mvwAccess", email);
+    const existing = (await getDocFromServer(ref)).data();
+    if (existing && existing.role !== role) throw new Error("This email already has a different role.");
+
+    let uid = existing?.uid;
+    if (!uid) {
+        // Create the account without signing out the administrator.
+        const secondaryAuth = getAuth(getApps().find(app => app.name === "mvwProvisioning") || initializeApp(firebaseConfig, "mvwProvisioning"));
+        await setPersistence(secondaryAuth, inMemoryPersistence);
+        uid = await createUserWithEmailAndPassword(secondaryAuth, email, "Aa1!" + crypto.randomUUID() + crypto.randomUUID())
+            .then(result => result.user.uid)
+            .catch(error => {
+                if (error.code === "auth/email-already-in-use") return null;
+                throw error;
+            })
+            .finally(() => signOut(secondaryAuth));
+    }
+
+    await runTransaction(db, async transaction => {
+        const account = (await transaction.get(ref)).data();
+        if (!account) transaction.set(ref, uid ? { role, uid } : { role });
+        else {
+            if (account.role !== role) throw new Error("This email already has a different role.");
+            if (account.uid && uid && account.uid !== uid) throw new Error("The existing account does not match the invitation.");
+            if (!account.uid && uid) transaction.update(ref, { uid });
+        }
+    });
+    await sendPasswordResetEmail(auth, email);
+}
+
+// Connect the admin form only on the admin page.
+if (document.getElementById("inviteForm")) {
+    document.getElementById("inviteForm").addEventListener("submit", event => {
+        event.preventDefault();
+        document.getElementById("inviteButton").disabled = true;
+        addUser(document.getElementById("schoolEmail").value, document.getElementById("userRole").value)
+            .then(() => document.getElementById("inviteForm").reset())
+            .catch(error => alert(error.message || "Could not add user."))
+            .finally(() => document.getElementById("inviteButton").disabled = false);
+    });
+}
+
+if (window.location.hash) {
+    finishGoogleLoginRedirect().catch(error => {
+        alert("Login failed: " + (error.code || error.message));
+        window.location.replace("studentLogIn.html");
+    });
+}
