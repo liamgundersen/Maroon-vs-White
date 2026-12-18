@@ -730,28 +730,54 @@ const googleWebClientId = "773646826573-4rjnrhi63q9oktso80j5idjj4b3qbqse.apps.go
 
 // Find the account's role in Firestore or use the original school logins.
 export async function getRole(user, refresh = false) {
-    if (!user || !emailPattern.test(user.email || "")) return null;
-    if (refresh) await user.reload();
+    if (!user || !emailPattern.test(user.email || "")) {
+        return null;
+    }
+    if (refresh) {
+        await user.reload();
+    }
     await user.getIdToken(refresh);
     const email = user.email.toLowerCase();
     const snapshot = await getDocFromServer(doc(db, "mvwAccess", email)).catch(error => {
-        if (!user.emailVerified && error.code === "permission-denied") return null;
+        if (!user.emailVerified && error.code === "permission-denied") {
+            return null;
+        }
         throw error;
     });
 
-    if (snapshot?.exists()) {
-        const { role, uid } = snapshot.data();
-        if (uid !== undefined && uid !== user.uid) throw new Error("Account UID does not match the invitation.");
-        if (uid === undefined && !user.emailVerified) return null;
-        if (!Object.hasOwn(rolePages, role)) throw new Error("Invalid account role.");
+    if (snapshot && snapshot.exists()) {
+        const account = snapshot.data();
+        const role = account.role;
+        const uid = account.uid;
+        if (uid !== undefined && uid !== user.uid) {
+            throw new Error("Account UID does not match the invitation.");
+        }
+        if (uid === undefined && !user.emailVerified) {
+            return null;
+        }
+        if (!Object.hasOwn(rolePages, role)) {
+            throw new Error("Invalid account role.");
+        }
         return role;
     }
 
-    if (!user.emailVerified) return null;
-    if (email === "lgundersen28@students.stab.org") return "admin";
-    if (studentEmails.includes(email)) return "student";
-    if (email.endsWith("@stab.org") && (await user.getIdTokenResult()).signInProvider === "google.com") {
-        return adminEmails.includes(email) ? "admin" : "teacher";
+    if (!user.emailVerified) {
+        return null;
+    }
+    if (email === "lgundersen28@students.stab.org") {
+        return "admin";
+    }
+    if (studentEmails.includes(email)) {
+        return "student";
+    }
+    if (email.endsWith("@stab.org")) {
+        const token = await user.getIdTokenResult();
+        if (token.signInProvider === "google.com") {
+            if (adminEmails.includes(email)) {
+                return "admin";
+            }
+            return "teacher";
+        }
     }
     return null;
 }
@@ -796,21 +822,33 @@ function startGoogleLoginRedirect() {
 // Finish the Google login when the user returns.
 async function finishGoogleLoginRedirect() {
     const response = new URLSearchParams(window.location.hash.slice(1));
-    if (!response.has("id_token") && !response.has("error")) return;
+    if (!response.has("id_token") && !response.has("error")) {
+        return;
+    }
     history.replaceState(history.state, "", window.location.pathname + window.location.search);
     const request = JSON.parse(sessionStorage.getItem("maroon-white-google-login"));
     sessionStorage.removeItem("maroon-white-google-login");
-    if (!request || response.get("state") !== request.state) throw new Error("Google sign-in could not be matched to this tab. Please try again.");
+    if (!request || response.get("state") !== request.state) {
+        return "Google sign-in could not be matched to this tab. Please try again.";
+    }
     const idToken = response.get("id_token");
-    if (response.has("error") || !idToken) throw new Error("Google sign-in did not complete. Please try again.");
+    if (response.has("error") || !idToken) {
+        return "Google sign-in did not complete. Please try again.";
+    }
     const claims = JSON.parse(atob(idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    if (claims.nonce !== request.nonce || claims.aud !== googleWebClientId) throw new Error("Google sign-in could not be verified. Please try again.");
-    await routeUser((await signInWithCredential(auth, GoogleAuthProvider.credential(idToken))).user);
+    if (claims.nonce !== request.nonce || claims.aud !== googleWebClientId) {
+        return "Google sign-in could not be verified. Please try again.";
+    }
+    const credential = GoogleAuthProvider.credential(idToken);
+    const result = await signInWithCredential(auth, credential);
+    await routeUser(result.user);
 }
 
 // Sign in with Google.
-export const loginWithGoogle = async () => {
-    if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+export async function loginWithGoogle() {
+    const isIPhoneOrIPad = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    const isIPadInDesktopMode = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+    if (isIPhoneOrIPad || isIPadInDesktopMode) {
         startGoogleLoginRedirect();
         return;
     }
@@ -819,11 +857,11 @@ export const loginWithGoogle = async () => {
     await signInWithPopup(auth, provider)
         .then(result => routeUser(result.user))
         .catch(error => alert("Login failed: " + (error.code || error.message)));
-};
+}
 window.loginWithGoogle = loginWithGoogle;
 
 // Sign in using an email and password.
-export const loginWithStudentPassword = async (email, password) => {
+export async function loginWithStudentPassword(email, password) {
     email = email.trim().toLowerCase();
     if (!emailPattern.test(email)) {
         alert("Please enter your email.");
@@ -832,7 +870,7 @@ export const loginWithStudentPassword = async (email, password) => {
     await signInWithEmailAndPassword(auth, email, password)
         .then(result => routeUser(result.user))
         .catch(() => alert("Login failed. Check your email and password, or ask an administrator for access."));
-};
+}
 window.loginWithStudentPassword = loginWithStudentPassword;
 
 // Send the password reset link.
@@ -847,18 +885,21 @@ window.resetSchoolPassword = async (email) => {
 };
 
 // Check which pages a logged-in user can open.
-export const checkLogin = (allowed = ["student", "teacher", "admin"]) => {
+export function checkLogin(allowed = ["student", "teacher", "admin"]) {
     onAuthStateChanged(auth, async (user) => {
         const role = await getRole(user, true).catch(() => null);
-        if (!allowed.includes(role)) window.location.replace(rolePages[role] || "studentLogIn.html");
+        if (!allowed.includes(role)) {
+            const page = rolePages[role] || "studentLogIn.html";
+            window.location.replace(page);
+        }
     });
-};
+}
 
 // Create an account, save its role and UID, and send the password setup link.
 async function addUser(email, role) {
     email = email.trim().toLowerCase();
     if (email.length > 254 || !Object.hasOwn(rolePages, role) || !emailPattern.test(email)) {
-        throw new Error("Enter a valid email address and select a role.");
+        return "Enter a valid email address and select a role.";
     }
 
     await new Promise((resolve, reject) => {
@@ -869,50 +910,99 @@ async function addUser(email, role) {
     });
 
     const ref = doc(db, "mvwAccess", email);
-    const existing = (await getDocFromServer(ref)).data();
-    if (existing && existing.role !== role) throw new Error("This email already has a different role.");
+    const existingSnapshot = await getDocFromServer(ref);
+    const existing = existingSnapshot.data();
+    if (existing && existing.role !== role) {
+        return "This email already has a different role.";
+    }
 
-    let uid = existing?.uid;
+    let uid;
+    if (existing) {
+        uid = existing.uid;
+    }
     if (!uid) {
         // Create the account without signing out the administrator.
-        const secondaryAuth = getAuth(getApps().find(app => app.name === "mvwProvisioning") || initializeApp(firebaseConfig, "mvwProvisioning"));
+        let provisioningApp = getApps().find(app => app.name === "mvwProvisioning");
+        if (!provisioningApp) {
+            provisioningApp = initializeApp(firebaseConfig, "mvwProvisioning");
+        }
+        const secondaryAuth = getAuth(provisioningApp);
         await setPersistence(secondaryAuth, inMemoryPersistence);
-        uid = await createUserWithEmailAndPassword(secondaryAuth, email, "Aa1!" + crypto.randomUUID() + crypto.randomUUID())
+        const temporaryPassword = "Aa1!" + crypto.randomUUID() + crypto.randomUUID();
+        uid = await createUserWithEmailAndPassword(secondaryAuth, email, temporaryPassword)
             .then(result => result.user.uid)
             .catch(error => {
-                if (error.code === "auth/email-already-in-use") return null;
+                if (error.code === "auth/email-already-in-use") {
+                    return null;
+                }
                 throw error;
             })
             .finally(() => signOut(secondaryAuth));
     }
 
-    await runTransaction(db, async transaction => {
-        const account = (await transaction.get(ref)).data();
-        if (!account) transaction.set(ref, uid ? { role, uid } : { role });
-        else {
-            if (account.role !== role) throw new Error("This email already has a different role.");
-            if (account.uid && uid && account.uid !== uid) throw new Error("The existing account does not match the invitation.");
-            if (!account.uid && uid) transaction.update(ref, { uid });
+    const problem = await runTransaction(db, async transaction => {
+        const accountSnapshot = await transaction.get(ref);
+        const account = accountSnapshot.data();
+        if (!account) {
+            if (uid) {
+                transaction.set(ref, { role: role, uid: uid });
+            } else {
+                transaction.set(ref, { role: role });
+            }
+            return;
+        }
+
+        if (account.role !== role) {
+            return "This email already has a different role.";
+        }
+        if (account.uid && uid && account.uid !== uid) {
+            return "The existing account does not match the invitation.";
+        }
+        if (!account.uid && uid) {
+            transaction.update(ref, { uid: uid });
         }
     });
+    if (problem) {
+        return problem;
+    }
     await sendPasswordResetEmail(auth, email);
 }
 
 // Connect the admin form only on the admin page.
-if (document.getElementById("inviteForm")) {
-    document.getElementById("inviteForm").addEventListener("submit", event => {
+const inviteForm = document.getElementById("inviteForm");
+if (inviteForm) {
+    inviteForm.addEventListener("submit", async function (event) {
         event.preventDefault();
-        document.getElementById("inviteButton").disabled = true;
-        addUser(document.getElementById("schoolEmail").value, document.getElementById("userRole").value)
-            .then(() => document.getElementById("inviteForm").reset())
+        const button = document.getElementById("inviteButton");
+        const email = document.getElementById("schoolEmail").value;
+        const role = document.getElementById("userRole").value;
+        button.disabled = true;
+
+        await addUser(email, role)
+            .then(problem => {
+                if (problem) {
+                    alert(problem);
+                } else {
+                    inviteForm.reset();
+                }
+            })
             .catch(error => alert(error.message || "Could not add user."))
-            .finally(() => document.getElementById("inviteButton").disabled = false);
+            .finally(() => {
+                button.disabled = false;
+            });
     });
 }
 
 if (window.location.hash) {
-    finishGoogleLoginRedirect().catch(error => {
-        alert("Login failed: " + (error.code || error.message));
-        window.location.replace("studentLogIn.html");
-    });
+    finishGoogleLoginRedirect()
+        .then(problem => {
+            if (problem) {
+                alert("Login failed: " + problem);
+                window.location.replace("studentLogIn.html");
+            }
+        })
+        .catch(error => {
+            alert("Login failed: " + (error.code || error.message));
+            window.location.replace("studentLogIn.html");
+        });
 }
