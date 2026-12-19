@@ -724,7 +724,12 @@ const adminEmails = [
     "mvw-admin-9f3a@stab.org",
     "mvw-admin-7c2e@stab.org"
 ];
-const rolePages = { student: "submitUpper.html", teacher: "logIn.html", admin: "logIn2.html" };
+const rolePages = {
+    student: "submitUpper.html",
+    teacher: "logIn.html",
+    admin: "logIn2.html"
+};
+// Check for a basic email format before sending it to Firebase.
 const emailPattern = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/i;
 const googleWebClientId = "773646826573-4rjnrhi63q9oktso80j5idjj4b3qbqse.apps.googleusercontent.com";
 
@@ -738,7 +743,9 @@ export async function getRole(user, refresh = false) {
     }
     await user.getIdToken(refresh);
     const email = user.email.toLowerCase();
-    const snapshot = await getDocFromServer(doc(db, "mvwAccess", email)).catch(error => {
+    const accessRecord = doc(db, "mvwAccess", email);
+    const snapshot = await getDocFromServer(accessRecord).catch(error => {
+        // An unverified login may need an email verification link first.
         if (!user.emailVerified && error.code === "permission-denied") {
             return null;
         }
@@ -748,11 +755,11 @@ export async function getRole(user, refresh = false) {
     if (snapshot && snapshot.exists()) {
         const account = snapshot.data();
         const role = account.role;
-        const uid = account.uid;
-        if (uid !== undefined && uid !== user.uid) {
+        const invitedUserId = account.uid;
+        if (invitedUserId !== undefined && invitedUserId !== user.uid) {
             throw new Error("Account UID does not match the invitation.");
         }
-        if (uid === undefined && !user.emailVerified) {
+        if (invitedUserId === undefined && !user.emailVerified) {
             return null;
         }
         if (!Object.hasOwn(rolePages, role)) {
@@ -802,9 +809,11 @@ async function routeUser(user) {
 
 // Use a full-page Google login on iPhones and iPads.
 function startGoogleLoginRedirect() {
+    // Save these two codes in this tab so we can check Google’s reply.
     const state = crypto.randomUUID();
     const nonce = crypto.randomUUID();
-    sessionStorage.setItem("maroon-white-google-login", JSON.stringify({ state, nonce }));
+    const request = { state: state, nonce: nonce };
+    sessionStorage.setItem("maroon-white-google-login", JSON.stringify(request));
     const googleUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     googleUrl.search = new URLSearchParams({
         client_id: googleWebClientId,
@@ -821,12 +830,16 @@ function startGoogleLoginRedirect() {
 
 // Finish the Google login when the user returns.
 async function finishGoogleLoginRedirect() {
-    const response = new URLSearchParams(window.location.hash.slice(1));
+    const responseText = window.location.hash.slice(1);
+    const response = new URLSearchParams(responseText);
     if (!response.has("id_token") && !response.has("error")) {
         return;
     }
-    history.replaceState(history.state, "", window.location.pathname + window.location.search);
-    const request = JSON.parse(sessionStorage.getItem("maroon-white-google-login"));
+    // Remove the sign-in response from the address bar and use the saved codes once.
+    const pageAddress = window.location.pathname + window.location.search;
+    history.replaceState(history.state, "", pageAddress);
+    const savedRequest = sessionStorage.getItem("maroon-white-google-login");
+    const request = JSON.parse(savedRequest);
     sessionStorage.removeItem("maroon-white-google-login");
     if (!request || response.get("state") !== request.state) {
         return "Google sign-in could not be matched to this tab. Please try again.";
@@ -835,10 +848,16 @@ async function finishGoogleLoginRedirect() {
     if (response.has("error") || !idToken) {
         return "Google sign-in did not complete. Please try again.";
     }
-    const claims = JSON.parse(atob(idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    // The middle part of the token contains the sign-in details.
+    const tokenParts = idToken.split(".");
+    const encodedDetails = tokenParts[1];
+    const base64Details = encodedDetails.replace(/-/g, "+").replace(/_/g, "/");
+    const detailsText = atob(base64Details);
+    const claims = JSON.parse(detailsText);
     if (claims.nonce !== request.nonce || claims.aud !== googleWebClientId) {
         return "Google sign-in could not be verified. Please try again.";
     }
+    // Give Firebase the original token to finish signing in.
     const credential = GoogleAuthProvider.credential(idToken);
     const result = await signInWithCredential(auth, credential);
     await routeUser(result.user);
@@ -902,6 +921,7 @@ async function addUser(email, role) {
         return "Enter a valid email address and select a role.";
     }
 
+    // Wait for Firebase to restore the administrator’s login before reading Firestore.
     await new Promise((resolve, reject) => {
         const unsubscribe = onAuthStateChanged(auth, () => {
             unsubscribe();
@@ -921,8 +941,15 @@ async function addUser(email, role) {
         uid = existing.uid;
     }
     if (!uid) {
-        // Create the account without signing out the administrator.
-        let provisioningApp = getApps().find(app => app.name === "mvwProvisioning");
+        // Use a second Firebase session so creating a user does not log out the admin.
+        let provisioningApp;
+        const apps = getApps();
+        for (const app of apps) {
+            if (app.name === "mvwProvisioning") {
+                provisioningApp = app;
+                break;
+            }
+        }
         if (!provisioningApp) {
             provisioningApp = initializeApp(firebaseConfig, "mvwProvisioning");
         }
@@ -940,6 +967,7 @@ async function addUser(email, role) {
             .finally(() => signOut(secondaryAuth));
     }
 
+    // Check the latest role before saving so two admins cannot overwrite each other.
     const problem = await runTransaction(db, async transaction => {
         const accountSnapshot = await transaction.get(ref);
         const account = accountSnapshot.data();
@@ -965,6 +993,7 @@ async function addUser(email, role) {
     if (problem) {
         return problem;
     }
+    // Send the setup link only after Firestore accepts the role.
     await sendPasswordResetEmail(auth, email);
 }
 
